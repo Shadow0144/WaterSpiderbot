@@ -8,39 +8,39 @@ class CanonicalPoseRewardFunction():
 
     def __init__(self, logger):
         """Initialize the reward calculator."""
-        self.logger = logger
+        self._logger = logger
 
         # Previous reward function state variables
-        self.previous_x = None
-        self.previous_y = None
-        self.previous_distance = None
-        self.previous_angular_distance = None
-        self.target_reached = False
-        self.episode_terminated = False
+        self._previous_x = None
+        self._previous_y = None
+        self._previous_distance = None
+        self._previous_angular_distance = None
+        self._target_reached = False
+        self._episode_terminated = False
 
         # Convergence parameters
-        self.distance_convergence = 0.1
-        self.angle_convergence = 0.05
+        self._distance_convergence = 0.1
+        self._angle_convergence = 0.05
 
         # Hyperparameters for ranges
-        self.target_speed = 0.02
-        self.nominal_z = 0.35
-        self.nominal_z_range = 0.1
+        self._target_speed = 0.02
+        self._nominal_z = 0.35
+        self._nominal_z_range = 0.1
 
         # Hyperparameters for penalty strengths
-        self.position_progress_reward = 1_000.0
-        self.angle_progress_reward = 10.0
-        self.tilt_penalty = -10.0
-        self.height_penalty = -10.0
-        self.coxa_divergence_strength = 0.1
-        self.femur_divergence_strength = 1.0
-        self.tibia_divergence_strength = 1.0
-        self.tarsus_divergence_strength = 1.0
-        self.pose_divergence_penalty = -0.001
-        self.torque_penalty = -10.0
-        self.arrival_reward = 100.0
-        self.terminated_early_penalty = -10_000.0
-        self.reward_component_labels = [
+        self._position_progress_reward = 1_000.0
+        self._angle_progress_reward = 10.0
+        self._tilt_penalty = -10.0
+        self._height_penalty = -10.0
+        self._coxa_divergence_strength = 0.1
+        self._femur_divergence_strength = 1.0
+        self._tibia_divergence_strength = 1.0
+        self._tarsus_divergence_strength = 1.0
+        self._pose_divergence_penalty = -0.001
+        self._torque_penalty = -10.0
+        self._arrival_reward = 100.0
+        self._terminated_early_penalty = -10_000.0
+        self._reward_component_labels = [
             'Progress',
             'Facing',
             'Tilt',
@@ -51,23 +51,23 @@ class CanonicalPoseRewardFunction():
         ]
 
         # Terminate early conditions
-        self.max_tilt = 1.0
-        self.min_height = 0.0
+        self._max_tilt = 1.0
+        self._min_height = 0.0
 
     def set_target(self, target):
         """Set the training target."""
-        self.target = target
-        self.target_reached = False
+        self._target = target
+        self._target_reached = False
 
     def start_new_training_episode(self):
         """Reset the internal state variables for the episode."""
-        self.previous_x = None
-        self.previous_y = None
-        self.previous_distance = None
-        self.previous_angular_distance = None
-        self.target = None
-        self.target_reached = False
-        self.episode_terminated = False
+        self._previous_x = None
+        self._previous_y = None
+        self._previous_distance = None
+        self._previous_angular_distance = None
+        self._target = None
+        self._target_reached = False
+        self._episode_terminated = False
 
     def compute_step_reward(
             self,
@@ -77,15 +77,17 @@ class CanonicalPoseRewardFunction():
             ):
         """Calculate per-step reward."""
         if (
-            self.target is None or
-            self.episode_terminated
+            self._target is None or
+            self._episode_terminated
         ):
-            reward_component_values = [0.0] * len(self.reward_component_labels)
+            reward_component_values = (
+                [0.0] * len(self._reward_component_labels)
+            )
             training_status.step_reward = 0.0
-            training_status.target_reached = self.target_reached
-            training_status.episode_terminated = self.episode_terminated
+            training_status.target_reached = self._target_reached
+            training_status.episode_terminated = self._episode_terminated
             training_status.reward_component_labels = (
-                self.reward_component_labels
+                self._reward_component_labels
             )
             training_status.reward_component_values = (
                 reward_component_values
@@ -102,82 +104,82 @@ class CanonicalPoseRewardFunction():
         roll = math.atan2(2 * (qw * qx + qy * qz), 1 - 2 * (qx**2 + qy**2))
         pitch = math.asin(max(-1.0, min(1.0, 2 * (qw * qy - qz * qx))))
         yaw = math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy**2 + qz**2))
-        target_theta = self.target[2]
+        target_theta = self._target[2]
 
         tilt = (roll**2 + pitch**2)
 
-        min_z = self.nominal_z - self.nominal_z_range
+        min_z = self._nominal_z - self._nominal_z_range
         # No max z
         if position.z < min_z:
             z_distance = min_z - position.z
         else:
             z_distance = 0.0
 
-        current_distance = math.hypot(self.target[0] - position.x,
-                                      self.target[1] - position.y)
-        if self.previous_distance is None:
-            self.previous_distance = current_distance
+        current_distance = math.hypot(self._target[0] - position.x,
+                                      self._target[1] - position.y)
+        if self._previous_distance is None:
+            self._previous_distance = current_distance
 
         current_angular_distance = abs(math.atan2(
             math.sin(yaw - target_theta),
             math.cos(yaw - target_theta)
         ))
-        if self.previous_angular_distance is None:
-            self.previous_angular_distance = current_angular_distance
+        if self._previous_angular_distance is None:
+            self._previous_angular_distance = current_angular_distance
 
         reward_progress = (
-            self.position_progress_reward *
-            (self.previous_distance - current_distance)
+            self._position_progress_reward *
+            (self._previous_distance - current_distance)
         )
-        self.previous_x = position.x
-        self.previous_y = position.y
-        self.previous_distance = current_distance
+        self._previous_x = position.x
+        self._previous_y = position.y
+        self._previous_distance = current_distance
 
         reward_facing = (
-                self.angle_progress_reward *
-                (self.previous_angular_distance - current_angular_distance)
+                self._angle_progress_reward *
+                (self._previous_angular_distance - current_angular_distance)
         )
-        self.previous_angular_distance = current_angular_distance
+        self._previous_angular_distance = current_angular_distance
 
         reward_tilt = (
-            self.tilt_penalty * tilt
+            self._tilt_penalty * tilt
         )
 
         reward_height = (
-            self.height_penalty * z_distance
+            self._height_penalty * z_distance
         )
 
         qpose_divergence = 0.0
         for leg_pose in spiderbot_pose.leg_poses:
             qpose_divergence += (
-                (self.coxa_divergence_strength * abs(leg_pose.coxa_qpos)) +
-                (self.femur_divergence_strength * abs(leg_pose.femur_qpos)) +
-                (self.tibia_divergence_strength * abs(leg_pose.tibia_qpos)) +
-                (self.tarsus_divergence_strength * abs(leg_pose.tarsus_qpos))
+                (self._coxa_divergence_strength * abs(leg_pose.coxa_qpos)) +
+                (self._femur_divergence_strength * abs(leg_pose.femur_qpos)) +
+                (self._tibia_divergence_strength * abs(leg_pose.tibia_qpos)) +
+                (self._tarsus_divergence_strength * abs(leg_pose.tarsus_qpos))
             )
         qpose_divergence *= qpose_divergence  # Square it
-        reward_pose = qpose_divergence * self.pose_divergence_penalty
+        reward_pose = qpose_divergence * self._pose_divergence_penalty
 
-        reward_torque = spiderbot_pose.normalized_torque * self.torque_penalty
+        reward_torque = spiderbot_pose.normalized_torque * self._torque_penalty
 
         reward_arrival = 0.0
-        self.target_reached = False
+        self._target_reached = False
         if (
-            current_distance < self.distance_convergence and
-            current_angular_distance < self.angle_convergence
+            current_distance < self._distance_convergence and
+            current_angular_distance < self._angle_convergence
         ):
-            reward_arrival = self.arrival_reward
-            self.target_reached = True
+            reward_arrival = self._arrival_reward
+            self._target_reached = True
 
         reward_terminated = 0.0
-        self.episode_terminated = False
+        self._episode_terminated = False
         if (
-            abs(roll) > self.max_tilt or
-            abs(pitch) > self.max_tilt or
-            position.z < self.min_height
+            abs(roll) > self._max_tilt or
+            abs(pitch) > self._max_tilt or
+            position.z < self._min_height
         ):
-            reward_terminated = self.terminated_early_penalty
-            self.episode_terminated = True
+            reward_terminated = self._terminated_early_penalty
+            self._episode_terminated = True
 
         total_reward = (
             reward_progress +
@@ -201,7 +203,7 @@ class CanonicalPoseRewardFunction():
         ]
 
         training_status.step_reward = total_reward
-        training_status.target_reached = self.target_reached
-        training_status.episode_terminated = self.episode_terminated
-        training_status.reward_component_labels = self.reward_component_labels
+        training_status.target_reached = self._target_reached
+        training_status.episode_terminated = self._episode_terminated
+        training_status.reward_component_labels = self._reward_component_labels
         training_status.reward_component_values = reward_component_values

@@ -16,47 +16,47 @@ class CameraOverlay():
             camera_id
             ):
         """Initialize the overlay."""
-        self.model = model
-        self.data = data
-        self.viewer_context = viewer_context
-        self.viewport = viewport
-        self.camera_name = camera_name
-        self.camera_id = camera_id
+        self._model = model
+        self._data = data
+        self._viewer_context = viewer_context
+        self._viewport = viewport
+        self._camera_name = camera_name
+        self._camera_id = camera_id
 
-        self.scene = mujoco.MjvScene(self.model, maxgeom=1000)
-        self.cam = mujoco.MjvCamera()
-        self.cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
-        self.cam.fixedcamid = mujoco.mj_name2id(
-            self.model,
+        self._scene = mujoco.MjvScene(self._model, maxgeom=1000)
+        self._cam = mujoco.MjvCamera()
+        self._cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
+        self._cam.fixedcamid = mujoco.mj_name2id(
+            self._model,
             mujoco.mjtObj.mjOBJ_CAMERA,
-            self.camera_id
+            self._camera_id
         )
 
-        self.opt = mujoco.MjvOption()
+        self._opt = mujoco.MjvOption()
 
     def add_overlay(self):
         """Draw the camera overlay over the scene."""
         mujoco.mjv_updateScene(
-            self.model,
-            self.data,
-            self.opt,
+            self._model,
+            self._data,
+            self._opt,
             None,
-            self.cam,
+            self._cam,
             mujoco.mjtCatBit.mjCAT_ALL,
-            self.scene
+            self._scene
         )
 
         mujoco.mjr_render(
-            self.viewport,
-            self.scene,
-            self.viewer_context
+            self._viewport,
+            self._scene,
+            self._viewer_context
         )
 
         mujoco.mjr_overlay(
             mujoco.mjtFont.mjFONT_NORMAL,
             mujoco.mjtGridPos.mjGRID_TOPLEFT,
-            self.viewport,
-            self.camera_name,
+            self._viewport,
+            self._camera_name,
             None,
-            self.viewer_context
+            self._viewer_context
         )

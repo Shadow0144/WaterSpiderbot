@@ -11,23 +11,30 @@ class DeepCritic(nn.Module):
             self,
             num_inputs,
             num_hiddens,
-            num_outputs):
+            num_outputs
+            ):
         """Initialize the Critic."""
         super().__init__()
 
-        self.num_inputs = num_inputs
-        self.num_hiddens = num_hiddens
-        self.num_outputs = num_outputs
+        self._num_inputs = num_inputs
+        self._num_hiddens = num_hiddens
+        self._num_outputs = num_outputs
 
-        self.critic = nn.Sequential(
-            nn.Linear(self.num_inputs,
-                      self.num_hiddens),
+        self._critic = nn.Sequential(
+            nn.Linear(
+                self._num_inputs,
+                self._num_hiddens
+            ),
             nn.ReLU(),
-            nn.Linear(self.num_hiddens,
-                      self.num_hiddens),
+            nn.Linear(
+                self._num_hiddens,
+                self._num_hiddens
+            ),
             nn.SELU(),
-            nn.Linear(self.num_hiddens,
-                      self.num_outputs)
+            nn.Linear(
+                self._num_hiddens,
+                self._num_outputs
+            )
         )
 
     def forward(self, state_t, action_t=None):
@@ -37,6 +44,6 @@ class DeepCritic(nn.Module):
         else:
             critic_input = torch.cat([state_t, action_t], dim=-1)
 
-        critic_value_t = self.critic(critic_input)
+        critic_value_t = self._critic(critic_input)
 
         return critic_value_t

@@ -10,21 +10,21 @@ class CheckpointFileManager():
 
     def __init__(self, filename='checkpoint.csv', subfolder=''):
         """Store the subfolder."""
-        self.filename = filename
-        self.subfolder = subfolder
-        if not self.filename.endswith('.csv'):
-            self.filename = self.filename + '.csv'
+        self._filename = filename
+        self._subfolder = subfolder
+        if not self._filename.endswith('.csv'):
+            self._filename = self._filename + '.csv'
 
     def get_population_checkpoint_path(self):
         """Get the path to the model weights file from the share directory."""
         share_dir = get_package_share_directory('spiderbot_locomotion')
-        model_path = os.path.join(share_dir, self.subfolder, 'model_weights')
+        model_path = os.path.join(share_dir, self._subfolder, 'model_weights')
         return model_path
 
     def get_population_checkpoint_exists(self):
         """Get if the model weight file exists."""
         filepath = self.get_population_checkpoint_path()
-        full_filename = os.path.join(filepath, self.filename)
+        full_filename = os.path.join(filepath, self._filename)
         return os.path.exists(full_filename)
 
     def save_population_checkpoint(
@@ -36,14 +36,14 @@ class CheckpointFileManager():
             ):
         """Save all the current candidate names and rewards."""
         filepath = self.get_population_checkpoint_path()
-        full_filename = os.path.join(filepath, self.filename)
+        full_filename = os.path.join(filepath, self._filename)
         with open(full_filename, 'w') as checkpoint_file:
             checkpoint_file.write(f'{current_episode}\n')
             checkpoint_file.write(f'{current_candidate}\n')
             checkpoint_file.write(f'{current_generation}\n')
             for candidate in candidates:
-                filename = candidate.filename
-                candidate_reward = candidate.candidate_reward
+                filename = candidate.get_model_weights_filename()
+                candidate_reward = candidate.get_candidate_reward()
                 checkpoint_file.write(f'{filename},{candidate_reward}\n')
 
     def load_population_checkpoint(self):
@@ -51,7 +51,7 @@ class CheckpointFileManager():
         candidate_filenames = []
         candidate_rewards = []
         filepath = self.get_population_checkpoint_path()
-        full_filename = os.path.join(filepath, self.filename)
+        full_filename = os.path.join(filepath, self._filename)
         if (not os.path.exists(full_filename) or
            os.path.getsize(full_filename) == 0):
             raise FileNotFoundError('No model weights file found at '
@@ -75,6 +75,6 @@ class CheckpointFileManager():
     def delete_population_checkpoint(self):
         """Delete the saved population file."""
         filepath = self.get_population_checkpoint_path()
-        full_filename = os.path.join(filepath, self.filename)
+        full_filename = os.path.join(filepath, self._filename)
         if os.path.exists(full_filename):
             os.remove(full_filename)

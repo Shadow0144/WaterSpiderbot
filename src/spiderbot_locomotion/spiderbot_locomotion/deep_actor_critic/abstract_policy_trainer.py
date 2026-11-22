@@ -18,32 +18,34 @@ class AbstractPolicyTrainer(ABC):
             autosave_checkpoints=True
             ):
         """Initialize the class."""
-        self.logger = logger
-        self.candidate_topic_prefixes = candidate_topic_prefixes
-        self.num_episodes_per_candidate = num_episodes_per_candidate
-        self.num_candidates_per_generation = len(self.candidate_topic_prefixes)
-        self.autosave_checkpoints = autosave_checkpoints
+        self._logger = logger
+        self._candidate_topic_prefixes = candidate_topic_prefixes
+        self._num_episodes_per_candidate = num_episodes_per_candidate
+        self._num_candidates_per_generation = len(
+            self._candidate_topic_prefixes
+        )
+        self._autosave_checkpoints = autosave_checkpoints
 
-        self.checkpoint_file_manager = CheckpointFileManager()
-        self.model_weights_filename = 'model_weights.pt'
+        self._checkpoint_file_manager = CheckpointFileManager()
+        self._model_weights_filename = 'model_weights.pt'
 
-        self.episode_number = 0
-        self.candidate_index = 0
-        self.generation_number = 1
+        self._episode_number = 0
+        self._candidate_index = 0
+        self._generation_number = 1
 
-        self.episode_reward = 0.0
+        self._episode_reward = 0.0
 
-        self.candidates = {}
+        self._candidates = {}
         self._generate_candidates()
 
     def _generate_candidates(self):
         """Create all the candidates in the generation."""
         # Candidate topic prefixes determine the name and number of
         # candidates, but they will not be used in the topics themselves
-        for index, topic_prefix in enumerate(self.candidate_topic_prefixes):
-            self.candidates[topic_prefix] = (
+        for index, topic_prefix in enumerate(self._candidate_topic_prefixes):
+            self._candidates[topic_prefix] = (
                 Candidate(
-                    self.logger,
+                    self._logger,
                     topic_prefix,
                     self._create_candidate_filename(topic_prefix),
                     0.0,
@@ -67,30 +69,30 @@ class AbstractPolicyTrainer(ABC):
 
     def get_population_checkpoint_exists(self):
         """Get if the population checkpoint file exists."""
-        return self.checkpoint_file_manager.get_population_checkpoint_exists()
+        return self._checkpoint_file_manager.get_population_checkpoint_exists()
 
     def save_population_checkpoint(self):
         """Save the current state of the population training."""
-        self.logger.info('Saving population')
-        for candidate in self.candidates.values():
+        self._logger.info('Saving population')
+        for candidate in self._candidates.values():
             candidate.save_model_weights()
         try:
-            self.checkpoint_file_manager.save_population_checkpoint(
-                self.candidates.values(),
-                self.episode_number,
-                self.candidate_index,
-                self.generation_number
+            self._checkpoint_file_manager.save_population_checkpoint(
+                self._candidates.values(),
+                self._episode_number,
+                self._candidate_index,
+                self._generation_number
             )
-            self.logger.info('Saved population')
+            self._logger.info('Saved population')
         except RuntimeError as e:
-            self.logger.warning(f'Failed to save population: {e}')
+            self._logger.warning(f'Failed to save population: {e}')
 
     def load_population_checkpoint(self):
         """Load a population training state."""
         try:
-            self.logger.info('Loading population')
+            self._logger.info('Loading population')
             if not self.get_population_checkpoint_exists():
-                self.logger.warning(
+                self._logger.warning(
                     'Population checkpoint file not found'
                 )
                 return  # Return early if no checkpoint exists
@@ -99,36 +101,36 @@ class AbstractPolicyTrainer(ABC):
                 candidate_filenames,
                 candidate_rewards,
                 episode_number,
-                self.candidate_index,
-                self.generation_number
+                self._candidate_index,
+                self._generation_number
             ) = (
-                self.checkpoint_file_manager.load_population_checkpoint()
+                self._checkpoint_file_manager.load_population_checkpoint()
             )
             # The current episode will be incremented immediately so subtract 1
-            self.episode_number = episode_number - 1
+            self._episode_number = episode_number - 1
 
             if (
-                len(candidate_filenames) != len(self.candidates) or
-                len(candidate_rewards) != len(self.candidates)
+                len(candidate_filenames) != len(self._candidates) or
+                len(candidate_rewards) != len(self._candidates)
             ):
                 raise RuntimeError('Candidate count does not match')
 
-            for c, candidate in enumerate(self.candidates.values()):
-                candidate.filename = candidate_filenames[c]
-                candidate.candidate_reward = candidate_rewards[c]
+            for c, candidate in enumerate(self._candidates.values()):
+                candidate.set_model_weights_filename(candidate_filenames[c])
+                candidate.set_candidate_reward(candidate_rewards[c])
                 if candidate.get_model_weights_file_exists():
                     candidate.load_model_weights()
 
-            self.logger.info('Loaded population')
+            self._logger.info('Loaded population')
         except (RuntimeError, FileNotFoundError) as e:
-            self.logger.warning(f'Failed to load population: {e}')
+            self._logger.warning(f'Failed to load population: {e}')
 
     def delete_population_checkpoint(self):
         """Delete a population checkpoint file."""
-        if self.checkpoint_file_manager.get_population_checkpoint_exists():
-            self.checkpoint_file_manager.delete_population_checkpoint()
-            self.logger.info('Deleted population checkpoint')
-            for candidate in self.candidates.values():
+        if self._checkpoint_file_manager.get_population_checkpoint_exists():
+            self._checkpoint_file_manager.delete_population_checkpoint()
+            self._logger.info('Deleted population checkpoint')
+            for candidate in self._candidates.values():
                 candidate.delete_model_weights()
 
     @abstractmethod
@@ -160,27 +162,27 @@ class AbstractPolicyTrainer(ABC):
             return None, None
 
         # Add the reward to the episode
-        self.episode_reward += training_status.step_reward
-        training_status.episode_number = self.episode_number
-        training_status.episode_reward = self.episode_reward
+        self._episode_reward += training_status.step_reward
+        training_status.episode_number = self._episode_number
+        training_status.episode_reward = self._episode_reward
 
         # Add the reward to the candidate
         candidate_reward = 0.0
-        candidate.candidate_reward += (
+        candidate.increase_candidate_reward(
             training_status.step_reward
         )
-        candidate_reward = candidate.candidate_reward
+        candidate_reward = candidate.get_candidate_reward()
 
         # Fill in more of the reward information object
         training_status.candidate_reward = candidate_reward
         training_status.num_episodes_per_candidate = (
-            self.num_episodes_per_candidate
+            self._num_episodes_per_candidate
         )
-        training_status.candidate_number = candidate.candidate_number
+        training_status.candidate_number = candidate.get_candidate_number()
         training_status.num_candidates_per_generation = (
-            self.num_candidates_per_generation
+            self._num_candidates_per_generation
         )
-        training_status.generation_number = self.generation_number
+        training_status.generation_number = self._generation_number
 
         return action_t, training_status
 
@@ -193,34 +195,35 @@ class AbstractPolicyTrainer(ABC):
         """Select the best member of the population and re-seed using that."""
         # Find the candidate with the highest candidate reward to be the
         # parent of the next generation
-        self.candidate_index = 0
-        self.episode_number = 1
-        self.generation_number += 1
+        self._candidate_index = 0
+        self._episode_number = 1
+        self._generation_number += 1
 
         best_candidate = None
-        if self.candidates:
+        if self._candidates:
             highest_candidate_reward = float('-inf')
-            for candidate in self.candidates.values():
-                if candidate.candidate_reward > highest_candidate_reward:
+            for candidate in self._candidates.values():
+                candidate_reward = candidate.get_candidate_reward()
+                if candidate_reward > highest_candidate_reward:
                     best_candidate = candidate
-                    highest_candidate_reward = candidate.candidate_reward
+                    highest_candidate_reward = candidate_reward
 
         if best_candidate:
-            self.logger.info(
+            self._logger.info(
                 f'Starting new generation from '
-                f'{best_candidate.topic_prefix} '
-                f'[{best_candidate.filename}]'
+                f'{best_candidate.get_topic_prefix()} '
+                f'[{best_candidate.get_model_weights_filename()}]'
             )
             best_candidate.save_model_weights(
-                filename_override=self.model_weights_filename
+                filename_override=self._model_weights_filename
             )
 
             # Delete the old candidate files
-            for candidate in self.candidates.values():
+            for candidate in self._candidates.values():
                 candidate.delete_model_weights()
 
             self._generate_candidates()
-            for candidate in self.candidates.values():
+            for candidate in self._candidates.values():
                 candidate.load_model_weights(
-                    filename_override=self.model_weights_filename
+                    filename_override=self._model_weights_filename
                 )

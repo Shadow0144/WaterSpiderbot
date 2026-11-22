@@ -12,38 +12,47 @@ class DeepActor(nn.Module):
             self,
             num_inputs,
             num_feature_hiddens,
-            num_outputs):
+            num_outputs
+            ):
         """Initialize the Actor."""
         super().__init__()
 
-        self.num_inputs = num_inputs
-        self.num_feature_hiddens = num_feature_hiddens
-        self.num_outputs = num_outputs
+        self._num_inputs = num_inputs
+        self._num_feature_hiddens = num_feature_hiddens
+        self._num_outputs = num_outputs
 
-        self.feature_extractor = nn.Sequential(
-            nn.Linear(self.num_inputs,
-                      self.num_feature_hiddens),
+        self._feature_extractor = nn.Sequential(
+            nn.Linear(
+                self._num_inputs,
+                self._num_feature_hiddens
+            ),
             nn.SELU(),
-            nn.Linear(self.num_feature_hiddens,
-                      self.num_feature_hiddens),
+            nn.Linear(
+                self._num_feature_hiddens,
+                self._num_feature_hiddens
+            ),
             nn.Sigmoid(),
-            nn.Linear(self.num_feature_hiddens,
-                      self.num_feature_hiddens),
+            nn.Linear(
+                self._num_feature_hiddens,
+                self._num_feature_hiddens
+            ),
             nn.SELU()
         )
 
-        self.actor_mean = nn.Linear(self.num_feature_hiddens,
-                                    self.num_outputs)
-        self.actor_log_std = nn.Parameter(torch.zeros(self.num_outputs))
+        self._actor_mean = nn.Linear(
+            self._num_feature_hiddens,
+            self._num_outputs
+        )
+        self._actor_log_std = nn.Parameter(torch.zeros(self._num_outputs))
 
     def forward(self, state_t):
         """Forward pass."""
         # Get the features of the current state
-        features_t = self.feature_extractor(state_t)
+        features_t = self._feature_extractor(state_t)
 
         # Get a distribution of possible actions (actuator angles) to take
-        mean_t = self.actor_mean(features_t)
-        log_std_t = torch.clamp(self.actor_log_std, min=-20, max=2)
+        mean_t = self._actor_mean(features_t)
+        log_std_t = torch.clamp(self._actor_log_std, min=-20, max=2)
         std_t = torch.exp(log_std_t)
 
         if torch.isnan(mean_t).any() or torch.isinf(mean_t).any():

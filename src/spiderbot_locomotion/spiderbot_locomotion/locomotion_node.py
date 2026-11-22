@@ -30,21 +30,21 @@ class LocomotionNode(Node):
         )
 
         self.declare_parameter('force_use_pretrained_weights', False)
-        self.force_use_pretrained_weights = self.get_parameter(
+        self._force_use_pretrained_weights = self.get_parameter(
             'force_use_pretrained_weights'
         ).get_parameter_value().bool_value
 
-        self.locomotion_module = None
-        self.training_mode_enabled = False
-        self.num_targets_per_episode = 0
-        self.num_episodes_per_candidate = 0
-        self.num_candidates_per_generation = 0
+        self._locomotion_module = None
+        self._training_mode_enabled = False
+        self._num_targets_per_episode = 0
+        self._num_episodes_per_candidate = 0
+        self._num_candidates_per_generation = 0
 
-        self.spiderbot_description_client = self.create_client(
+        self._spiderbot_description_client = self.create_client(
             GetSpiderbotDescription,
             'get_spiderbot_description'
         )
-        while not self.spiderbot_description_client.wait_for_service(
+        while not self._spiderbot_description_client.wait_for_service(
             timeout_sec=1.0
         ):
             self.get_logger().info(
@@ -54,11 +54,11 @@ class LocomotionNode(Node):
         self._get_spiderbot_description()
         self.get_logger().info('Spiderbot description received')
 
-        self.get_training_configuration_client = self.create_client(
+        self._get_training_configuration_client = self.create_client(
             GetTrainingConfiguration,
             'get_training_configuration'
         )
-        while not self.get_training_configuration_client.wait_for_service(
+        while not self._get_training_configuration_client.wait_for_service(
             timeout_sec=1.0
         ):
             self.get_logger().info(
@@ -70,35 +70,35 @@ class LocomotionNode(Node):
 
         self._create_spiderbot_topics()
 
-        self.start_training_episode_service = self.create_service(
+        self._start_training_episode_service = self.create_service(
             Trigger,
             'start_training_episode',
-            self.start_training_episode_callback
+            self._start_training_episode_callback
         )
 
-        self.start_training_client = self.create_client(
+        self._start_training_client = self.create_client(
             Trigger,
             'start_training'
         )
 
         # Set the module after getting the description
-        self.locomotion_module = LocomotionModule(
+        self._locomotion_module = LocomotionModule(
             self,
-            self.spiderbot_description,
-            self.training_mode_enabled,
-            self.force_use_pretrained_weights,
-            self.num_episodes_per_candidate,
-            self.candidate_topic_prefixes,
-            self.train_parallel
+            self._spiderbot_description,
+            self._training_mode_enabled,
+            self._force_use_pretrained_weights,
+            self._num_episodes_per_candidate,
+            self._candidate_topic_prefixes,
+            self._train_parallel
         )
 
-        self.training_status_publishers = {}
-        if self.train_parallel:
-            self.topic_prefixes = self.candidate_topic_prefixes
+        self._training_status_publishers = {}
+        if self._train_parallel:
+            self._topic_prefixes = self._candidate_topic_prefixes
         else:
-            self.topic_prefixes = ['']
-        for topic_prefix in self.topic_prefixes:
-            self.training_status_publishers[topic_prefix] = (
+            self._topic_prefixes = ['']
+        for topic_prefix in self._topic_prefixes:
+            self._training_status_publishers[topic_prefix] = (
                 self.create_publisher(
                     TrainingStatus,
                     f'{topic_prefix}training_status',
@@ -106,15 +106,15 @@ class LocomotionNode(Node):
                 )
             )
 
-        self.reset_learned_weights_service = self.create_service(
+        self._reset_learned_weights_service = self.create_service(
             Trigger,
             'reset_learned_weights',
-            self.reset_learned_weights_callback
+            self._reset_learned_weights_callback
         )
 
-        if self.training_mode_enabled:
+        if self._training_mode_enabled:
             start_training_request = Trigger.Request()
-            self.start_training_client.call_async(start_training_request)
+            self._start_training_client.call_async(start_training_request)
 
         self.get_logger().info('Spiderbot locomotion node started')
 
@@ -125,40 +125,40 @@ class LocomotionNode(Node):
     def _get_spiderbot_description(self):
         """Get the spec xml from the description."""
         request = GetSpiderbotDescription.Request()
-        future = self.spiderbot_description_client.call_async(request)
+        future = self._spiderbot_description_client.call_async(request)
         rclpy.spin_until_future_complete(self, future)
         result = future.result()
-        self.spiderbot_description = result
+        self._spiderbot_description = result
 
     def _get_training_configuration(self):
         """Get the training configuration from the brain."""
         request = GetTrainingConfiguration.Request()
-        future = self.get_training_configuration_client.call_async(request)
+        future = self._get_training_configuration_client.call_async(request)
         rclpy.spin_until_future_complete(self, future)
         result = future.result()
-        self.training_mode_enabled = result.training_mode_enabled
-        self.num_targets_per_episode = result.num_targets_per_episode
-        self.num_episodes_per_candidate = result.num_episodes_per_candidate
-        self.candidate_topic_prefixes = result.candidate_topic_prefixes
-        self.num_candidates_per_generation = (
-            len(self.candidate_topic_prefixes)
+        self._training_mode_enabled = result.training_mode_enabled
+        self._num_targets_per_episode = result.num_targets_per_episode
+        self._num_episodes_per_candidate = result.num_episodes_per_candidate
+        self._candidate_topic_prefixes = result.candidate_topic_prefixes
+        self._num_candidates_per_generation = (
+            len(self._candidate_topic_prefixes)
         )
-        self.train_parallel = result.train_parallel
+        self._train_parallel = result.train_parallel
         # If training in parallel, each policy has its own nested namespace
         # If training in series, there is only the top-level namespace
-        if self.train_parallel:
-            self.topic_prefixes = result.candidate_topic_prefixes
+        if self._train_parallel:
+            self._topic_prefixes = result.candidate_topic_prefixes
         else:
-            self.topic_prefixes = ['']
+            self._topic_prefixes = ['']
 
     def _create_spiderbot_topics(self):
         """Create all the topics unique to each spiderbot."""
-        self.spiderbot_target_pose_publishers = {}
-        self.leg_set_targets_publishers = {}
-        self.spiderbot_pose_subscriptions = {}
-        self.target_subscriptions = {}
-        for topic_prefix in self.topic_prefixes:
-            self.spiderbot_target_pose_publishers[topic_prefix] = (
+        self._spiderbot_target_pose_publishers = {}
+        self._leg_set_targets_publishers = {}
+        self._spiderbot_pose_subscriptions = {}
+        self._target_subscriptions = {}
+        for topic_prefix in self._topic_prefixes:
+            self._spiderbot_target_pose_publishers[topic_prefix] = (
                 self.create_publisher(
                     SpiderbotTargetPose,
                     f'{topic_prefix}spiderbot_target_pose',
@@ -166,7 +166,7 @@ class LocomotionNode(Node):
                 )
             )
 
-            self.leg_set_targets_publishers[topic_prefix] = (
+            self._leg_set_targets_publishers[topic_prefix] = (
                 self.create_publisher(
                     LegTargets,
                     f'{topic_prefix}set_leg_targets',
@@ -175,9 +175,9 @@ class LocomotionNode(Node):
             )
 
             spiderbot_pose_callback_full = (
-                partial(self.spiderbot_pose_callback, topic_prefix)
+                partial(self._spiderbot_pose_callback, topic_prefix)
             )
-            self.spiderbot_pose_subscriptions[topic_prefix] = (
+            self._spiderbot_pose_subscriptions[topic_prefix] = (
                 self.create_subscription(
                     SpiderbotPose,
                     f'{topic_prefix}spiderbot_pose',
@@ -187,9 +187,9 @@ class LocomotionNode(Node):
             )
 
             target_callback_full = (
-                partial(self.target_callback, topic_prefix)
+                partial(self._target_callback, topic_prefix)
             )
-            self.target_subscriptions[topic_prefix] = (
+            self._target_subscriptions[topic_prefix] = (
                 self.create_subscription(
                     LocomotionTarget,
                     f'{topic_prefix}locomotion_target',
@@ -198,25 +198,32 @@ class LocomotionNode(Node):
                 )
             )
 
-    def start_training_episode_callback(self, request, response):
+    def _start_training_episode_callback(self, request, response):
         """Start a new training episode."""
-        self.locomotion_module.start_training_episode()
+        self._locomotion_module.start_training_episode()
         response.success = True
         return response
 
-    def spiderbot_pose_callback(self, topic_prefix, msg):
+    def _spiderbot_pose_callback(self, topic_prefix, msg):
         """Publish a set of leg targets whenever a new pose is received."""
-        if self.locomotion_module is not None:
-            self.locomotion_module.update(topic_prefix, msg)
+        if self._locomotion_module is not None:
+            self._locomotion_module.update(topic_prefix, msg)
 
-    def target_callback(self, topic_prefix, msg):
+    def _target_callback(self, topic_prefix, msg):
         """Reset the simuation and has the Spiderbot move to the target."""
-        if self.locomotion_module is not None:
-            self.locomotion_module.set_target(topic_prefix, msg)
+        if self._locomotion_module is not None:
+            self._locomotion_module.set_target(topic_prefix, msg)
+
+    def _reset_learned_weights_callback(self, request, response):
+        """Backup the current weights and start with new random weights."""
+        self._locomotion_module.reset_learned_weights()
+        response.success = True
+        response.message = 'Success'
+        return response
 
     def publish_target_pose(self, topic_prefix, msg):
         """Publish target angles for the leg actuators."""
-        self.spiderbot_target_pose_publishers[topic_prefix].publish(msg)
+        self._spiderbot_target_pose_publishers[topic_prefix].publish(msg)
 
     def publish_training_status(self, topic_prefix, training_status):
         """Publish information on the training and the reward."""
@@ -242,11 +249,4 @@ class LocomotionNode(Node):
         msg.reward_component_values = (
             training_status.reward_component_values
         )
-        self.training_status_publishers[topic_prefix].publish(msg)
-
-    def reset_learned_weights_callback(self, request, response):
-        """Backup the current weights and start with new random weights."""
-        self.locomotion_module.reset_learned_weights()
-        response.success = True
-        response.message = 'Success'
-        return response
+        self._training_status_publishers[topic_prefix].publish(msg)

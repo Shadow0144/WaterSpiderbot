@@ -25,37 +25,41 @@ class ParallelPolicyTrainer(AbstractPolicyTrainer):
     def get_are_actions_normalized(self):
         """Return if the angles are pre-scaled or require scaling."""
         normalized = False
-        for candidate in self.candidates.values():
+        for candidate in self._candidates.values():
             normalized &= candidate.get_are_actions_normalized()
         return normalized
 
     def _get_candidate(self, topic_prefix):
         """Get the topic candidate if there is one."""
-        if topic_prefix in self.candidates.keys():
-            return self.candidates[topic_prefix]
+        if topic_prefix in self._candidates.keys():
+            return self._candidates[topic_prefix]
         else:
             return None
 
     def start_new_training_episode(self):
         """Start another training episode or move to the next candidate."""
-        self.episode_number += 1
-        self.episode_reward = 0.0
-        self.episode_terminated = False
+        self._episode_number += 1
+        self._episode_reward = 0.0
+        self._episode_terminated = False
 
-        if self.episode_number > self.num_episodes_per_candidate:
+        if self._episode_number > self._num_episodes_per_candidate:
             self._generate_next_generation()
 
-        for candidate in self.candidates.values():
+        for candidate in self._candidates.values():
             candidate.start_new_training_episode()
 
-        if self.num_candidates_per_generation > 1:
-            self.logger.info(f'Starting training episode '
-                             f'({self.episode_number}/'
-                             f'{self.num_episodes_per_candidate})')
+        if self._num_candidates_per_generation > 1:
+            self._logger.info(
+                f'Starting training episode '
+                f'({self._episode_number}/'
+                f'{self._num_episodes_per_candidate})'
+            )
         else:
-            self.logger.info(f'Starting training episode '
-                             f'({self.episode_number})')
+            self._logger.info(
+                f'Starting training episode '
+                f'({self._episode_number})'
+            )
 
         # Save a checkpoint
-        if self.autosave_checkpoints:
+        if self._autosave_checkpoints:
             self.save_population_checkpoint()

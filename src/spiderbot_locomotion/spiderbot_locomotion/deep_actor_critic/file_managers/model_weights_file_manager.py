@@ -12,21 +12,21 @@ class ModelWeightsFileManager():
 
     def __init__(self, filename, subfolder=''):
         """Store the subfolder."""
-        self.filename = filename
-        self.subfolder = subfolder
-        if not self.filename.endswith('.pt'):
-            self.filename = self.filename + '.pt'
+        self._filename = filename
+        self._subfolder = subfolder
+        if not self._filename.endswith('.pt'):
+            self._filename = self._filename + '.pt'
 
     def get_model_weights_path(self):
         """Get the path to the model weights file from the share directory."""
         share_dir = get_package_share_directory('spiderbot_locomotion')
-        model_path = os.path.join(share_dir, self.subfolder, 'model_weights')
+        model_path = os.path.join(share_dir, self._subfolder, 'model_weights')
         return model_path
 
     def get_model_weights_exists(self):
         """Get if the model weight file exists."""
         filepath = self.get_model_weights_path()
-        full_filename = os.path.join(filepath, self.filename)
+        full_filename = os.path.join(filepath, self._filename)
         return os.path.exists(full_filename)
 
     def save_model_weights(
@@ -41,7 +41,7 @@ class ModelWeightsFileManager():
         filename = (
             filename_override
             if filename_override else
-            self.filename
+            self._filename
         )
         filepath = self.get_model_weights_path()
         os.makedirs(os.path.dirname(filepath), exist_ok=True)
@@ -90,7 +90,7 @@ class ModelWeightsFileManager():
         filename = (
             filename_override
             if filename_override else
-            self.filename
+            self._filename
         )
         filepath = self.get_model_weights_path()
         full_filename = os.path.join(filepath, filename)
@@ -122,6 +122,6 @@ class ModelWeightsFileManager():
     def delete_model_weights(self):
         """Delete the saved weights file."""
         filepath = self.get_model_weights_path()
-        full_filename = os.path.join(filepath, self.filename)
+        full_filename = os.path.join(filepath, self._filename)
         if os.path.exists(full_filename):
             os.remove(full_filename)

@@ -15,51 +15,56 @@ class KeySprite:
             y
             ):
         """Initialize the key sprite."""
-        self.key1 = key1
-        self.key2 = key2
-        self.screen = screen
-        self.x = x
-        self.y = y
+        self._key1 = key1
+        self._key2 = key2
+        self._screen = screen
+        self._x = x
+        self._y = y
 
-        self.key_background_up_color = (255, 255, 240)  # Ivory
-        self.key_background_down_color = (128, 128, 128)  # Gray
-        self.key_text_up_color = (0, 0, 0)  # Black
-        self.key_text_down_color = (0, 0, 0)  # Black
+        self._key_background_up_color = (255, 255, 240)  # Ivory
+        self._key_background_down_color = (128, 128, 128)  # Gray
+        self._key_text_up_color = (0, 0, 0)  # Black
+        self._key_text_down_color = (0, 0, 0)  # Black
 
-        self.key_width = 50
-        self.key_height = 50
-        self.key_half_width = self.key_width / 2
-        self.key_half_height = self.key_height / 2
-        self.key_border_radius = 10
+        self._key_width = 50
+        self._key_height = 50
+        self._key_half_width = self._key_width / 2
+        self._key_half_height = self._key_height / 2
+        self._key_border_radius = 10
 
-        self.font = pygame.font.Font(None, 48)
-        self.key_text_offset_x = 25
-        self.key_text_offset_y = 27
+        self._font = pygame.font.Font(None, 48)
+        self._key_text_offset_x = 25
+        self._key_text_offset_y = 27
 
     def draw(self, is_key_down):
         """Draw the key sprite."""
         if is_key_down:
             pygame.draw.rect(
-                self.screen,
-                self.key_background_down_color,
-                pygame.Rect(self.x, self.y, self.key_width, self.key_height),
-                border_radius=self.key_border_radius
+                self._screen,
+                self._key_background_down_color,
+                pygame.Rect(
+                    self._x, self._y, self._key_width, self._key_height
+                ),
+                border_radius=self._key_border_radius
             )
-            text_render = self.font.render(
-                self.key1, True, self.key_text_down_color
+            text_render = self._font.render(
+                self._key1, True, self._key_text_down_color
             )
         else:
             pygame.draw.rect(
-                self.screen,
-                self.key_background_up_color,
-                pygame.Rect(self.x, self.y, self.key_width, self.key_height),
-                border_radius=self.key_border_radius
+                self._screen,
+                self._key_background_up_color,
+                pygame.Rect(
+                    self._x, self._y, self._key_width, self._key_height
+                ),
+                border_radius=self._key_border_radius
             )
-            text_render = self.font.render(
-                self.key1, True, self.key_text_up_color
+            text_render = self._font.render(
+                self._key1, True, self._key_text_up_color
             )
         text_rect = text_render.get_rect()
         text_rect.center = (
-            self.x + self.key_text_offset_x, self.y + self.key_text_offset_y
+            self._x + self._key_text_offset_x,
+            self._y + self._key_text_offset_y
         )
-        self.screen.blit(text_render, text_rect)
+        self._screen.blit(text_render, text_rect)

@@ -12,7 +12,7 @@ class Spiderbot:
 
     def __init__(self):
         """Initialize a Spiderbot."""
-        self.visualized = False
+        self._visualized = False
         self._load_model()
 
     def get_texture_path(self):
@@ -27,7 +27,15 @@ class Spiderbot:
 
     def get_spec_xml(self):
         """Get the spec xml."""
-        return self.spec.to_xml()
+        return self._spec.to_xml()
+
+    def get_leg_names(self):
+        """Get the leg names."""
+        return self._leg_names
+
+    def get_segment_lengths_per_leg(self):
+        """Get the leg segment lengths."""
+        return self._segment_lengths_per_leg
 
     def _get_model_path(self):
         """Get the path to the model directory from the share directory."""
@@ -50,27 +58,27 @@ class Spiderbot:
         Loads the Spiderbot partial description from a file
         and adds the legs, completing the model and data.
         """
-        self.spiderbot_xml = self._get_spiderbot_model_file()
+        self._spiderbot_xml = self._get_spiderbot_model_file()
 
-        self.spec = mujoco.MjSpec.from_file(self.spiderbot_xml)
+        self._spec = mujoco.MjSpec.from_file(self._spiderbot_xml)
 
         # Cephalothorax connects to coxa [then trochanter] then femur
         # [then patella] then tibia [then metatarsus] [then tarsus] then claws
-        self._create_legs(self.spec)
+        self._create_legs(self._spec)
 
         # Fix the mesh and texture directory paths
-        self.spec.compiler.meshdir = self.get_mesh_path()
-        self.spec.compiler.texturedir = self.get_texture_path()
+        self._spec.compiler.meshdir = self.get_mesh_path()
+        self._spec.compiler.texturedir = self.get_texture_path()
 
-        self.model = self.spec.compile()
-        self.data = mujoco.MjData(self.model)
+        self._model = self._spec.compile()
+        self._data = mujoco.MjData(self._model)
 
     def _create_legs(self, spec, use_anatomical_lengths=True):
         """Create the legs of the Spiderbot."""
-        self.damping = 0.01
-        self.rest_angles = {'coxa': 0.0, 'femur': 0.0, 'tibia': 0.0}
+        self._damping = 0.01
+        self._rest_angles = {'coxa': 0.0, 'femur': 0.0, 'tibia': 0.0}
 
-        self.leg_names = [
+        self._leg_names = [
             'l_i', 'l_ii', 'l_iii', 'l_iv',
             'r_i', 'r_ii', 'r_iii', 'r_iv'
         ]
@@ -83,21 +91,21 @@ class Spiderbot:
         # Tibia: 1.0
         # [Metatarsus: 0.6]
         # [Tarsus: 0.4]
-        self.segment_lengths_per_leg = []
-        self.base_segment_lengths = [0.0, 0.15, 0.15, 0.5]
+        self._segment_lengths_per_leg = []
+        self._base_segment_lengths = [0.0, 0.15, 0.15, 0.5]
         # l/r_i - l/r_iv
         if use_anatomical_lengths:
-            self.leg_scales = [1.00, 0.90, 0.75, 1.10]
+            self._leg_scales = [1.00, 0.90, 0.75, 1.10]
         else:
-            self.leg_scales = [1.00, 1.00, 1.00, 1.00]
+            self._leg_scales = [1.00, 1.00, 1.00, 1.00]
         # Scale each leg segment per leg by each whole leg length
-        for i, leg_scale in enumerate(self.leg_scales):
+        for i, leg_scale in enumerate(self._leg_scales):
             segment_lengths = []
-            for segment_length in self.base_segment_lengths:
+            for segment_length in self._base_segment_lengths:
                 segment_lengths.append(segment_length * leg_scale)
-            self.segment_lengths_per_leg.append(segment_lengths)
+            self._segment_lengths_per_leg.append(segment_lengths)
         # Left + right
-        self.segment_lengths_per_leg.extend(self.segment_lengths_per_leg)
+        self._segment_lengths_per_leg.extend(self._segment_lengths_per_leg)
 
         base_rgb = [
             [0.7, 0.1, 0.1],
@@ -132,14 +140,14 @@ class Spiderbot:
             [0, 0, 135]
         ]
 
-        for i, leg_name in enumerate(self.leg_names):
+        for i, leg_name in enumerate(self._leg_names):
             self._build_leg(
                 spec,
                 leg_name,
                 base_rgb[i],
                 coxa_attachment_sites[i],
                 coxa_eulers[i],
-                self.segment_lengths_per_leg[i],
+                self._segment_lengths_per_leg[i],
                 i < 4
             )
 

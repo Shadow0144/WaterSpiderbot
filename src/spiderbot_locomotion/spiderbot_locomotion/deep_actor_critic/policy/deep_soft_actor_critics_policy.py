@@ -29,11 +29,11 @@ class DeepSoftActorCriticsPolicy():
             force_use_pretrained_weights
             ):
         """Initialize the locomotion neural network."""
-        self.logger = logger
-        self.model_weights_filename = model_weights_filename
-        self.force_use_pretrained_weights = force_use_pretrained_weights
+        self._logger = logger
+        self._model_weights_filename = model_weights_filename
+        self._force_use_pretrained_weights = force_use_pretrained_weights
 
-        self.device = (
+        self._device = (
             torch.accelerator.current_accelerator().type
             if torch.accelerator.is_available() else
             'cpu'
@@ -42,44 +42,44 @@ class DeepSoftActorCriticsPolicy():
         self._determine_layer_sizes()
         self._create_actor()
         self._create_critics()
-        self.loss_function = nn.MSELoss()
+        self._loss_function = nn.MSELoss()
 
-        self.model_weights_file_manager = ModelWeightsFileManager(
+        self._model_weights_file_manager = ModelWeightsFileManager(
             model_weights_filename
         )
 
         use_canonical_pose = True
         if not use_canonical_pose:
-            self.reward_function = ComplexRewardFunction(self.logger)
+            self._reward_function = ComplexRewardFunction(self._logger)
         else:
-            self.reward_function = CanonicalPoseRewardFunction(self.logger)
+            self._reward_function = CanonicalPoseRewardFunction(self._logger)
 
         # Reward horizon scaling
-        self.gamma = 0.99
+        self._gamma = 0.99
 
         # Target information
-        self.target = None
+        self._target = None
 
-        self.are_actions_normalized = True
+        self._are_actions_normalized = True
 
-        self.batch_size = 256
-        self.buffer_size = 2_048
-        self.training_observations = deque(maxlen=self.buffer_size)
-        self.current_training_observation = None
+        self._batch_size = 256
+        self._buffer_size = 2_048
+        self._training_observations = deque(maxlen=self._buffer_size)
+        self._current_training_observation = None
 
         # The frames queue is a buffer (of size k) of past observations
         # to concatenate into a state
-        self.frames = deque(maxlen=self.num_frames_k)
+        self._frames = deque(maxlen=self._num_frames_k)
         self._reset_frame_queue()
 
         # Entropy temperature scaling
-        self.alpha = 0.2
+        self._alpha = 0.2
 
         # Noise term to prevent log of zero in the Jacobian correction
-        self.epsilon = 1e-6
+        self._epsilon = 1e-6
 
         # Polyak soft update factor
-        self.tau = 0.005
+        self._tau = 0.005
 
     def _determine_layer_sizes(self):
         """Set all the layer sizes."""
@@ -99,9 +99,9 @@ class DeepSoftActorCriticsPolicy():
         # for each leg: # 8
         #  leg_q1, leg_q2, leg_q3, leg_q4
 
-        self.num_frames_k = 100  # Number of frames in each state
+        self._num_frames_k = 100  # Number of frames in each state
 
-        self.num_actor_inputs = (
+        self._num_actor_inputs = (
             2 +
             1 +
             1 +
@@ -117,119 +117,119 @@ class DeepSoftActorCriticsPolicy():
                 )
             )
         )  # 46
-        self.num_actor_inputs_k = self.num_actor_inputs * self.num_frames_k
-        self.num_actor_feature_hiddens = 512
-        self.num_actor_recurrent_hiddens = 256
-        self.num_actor_outputs = 1 + (8 * 4)  # 33
+        self._num_actor_inputs_k = self._num_actor_inputs * self._num_frames_k
+        self._num_actor_feature_hiddens = 512
+        self._num_actor_recurrent_hiddens = 256
+        self._num_actor_outputs = 1 + (8 * 4)  # 33
 
-        self.num_critic_inputs = (
-            self.num_actor_inputs_k + self.num_actor_outputs
+        self._num_critic_inputs = (
+            self._num_actor_inputs_k + self._num_actor_outputs
         )
-        self.num_critic_hiddens = 256
-        self.num_critic_outputs = 1
+        self._num_critic_hiddens = 256
+        self._num_critic_outputs = 1
 
     def _create_actor(self):
         """Create the Actor and its optimizer."""
-        self.actor = DeepActor(
-            self.num_actor_inputs_k,  # k frames per state
-            self.num_actor_feature_hiddens,
-            self.num_actor_outputs
-        ).to(self.device)
-        self.actor_optimizer = torch.optim.Adam(
-            self.actor.parameters(),
+        self._actor = DeepActor(
+            self._num_actor_inputs_k,  # k frames per state
+            self._num_actor_feature_hiddens,
+            self._num_actor_outputs
+        ).to(self._device)
+        self._actor_optimizer = torch.optim.Adam(
+            self._actor.parameters(),
             lr=1e-4)
-        self.actor.eval()
+        self._actor.eval()
 
     def _create_critics(self):
         """Create the Critic(s), Target Critic(s), and their optimizer(s)."""
-        self.critics = [
+        self._critics = [
             DeepCritic(
-                self.num_critic_inputs,
-                self.num_critic_hiddens,
-                self.num_critic_outputs
-            ).to(self.device),
+                self._num_critic_inputs,
+                self._num_critic_hiddens,
+                self._num_critic_outputs
+            ).to(self._device),
             DeepCritic(
-                self.num_critic_inputs,
-                self.num_critic_hiddens,
-                self.num_critic_outputs
-            ).to(self.device)
+                self._num_critic_inputs,
+                self._num_critic_hiddens,
+                self._num_critic_outputs
+            ).to(self._device)
         ]
 
-        self.target_critics = copy.deepcopy(self.critics)
-        for target_critic in self.target_critics:
+        self._target_critics = copy.deepcopy(self._critics)
+        for target_critic in self._target_critics:
             for parameter in target_critic.parameters():
                 parameter.requires_grad = False
 
-        self.critic_optimizers = [
+        self._critic_optimizers = [
             torch.optim.Adam(
-                self.critics[0].parameters(),
+                self._critics[0].parameters(),
                 lr=1e-4),
             torch.optim.Adam(
-                self.critics[1].parameters(),
+                self._critics[1].parameters(),
                 lr=1e-4)
         ]
 
     def reset(self):
         """Reset the state."""
-        self.target = None
-        self.reward_function.set_target(None)
+        self._target = None
+        self._reward_function.set_target(None)
 
     def get_are_actions_normalized(self):
         """Return if the poses are normalized or already scaled."""
-        return self.are_actions_normalized
+        return self._are_actions_normalized
 
     def _reset_frame_queue(self):
         """Zero out all the observed frames in the buffer."""
-        self.current_training_observation = None
-        self.frames.clear()
+        self._current_training_observation = None
+        self._frames.clear()
         empty_observation = torch.zeros(
-            (1, self.num_actor_inputs),
+            (1, self._num_actor_inputs),
             dtype=torch.float32,
-            device=self.device
+            device=self._device
         )
-        for _ in range(self.num_frames_k):
-            self.frames.append(empty_observation)
+        for _ in range(self._num_frames_k):
+            self._frames.append(empty_observation)
 
     def start_new_training_episode(self):
         """Reset the internal state variables for the episode."""
-        self.current_training_observation = None
+        self._current_training_observation = None
         self._reset_frame_queue()
-        self.reward_function.start_new_training_episode()
+        self._reward_function.start_new_training_episode()
 
     def _construct_state(self, spiderbot_pose_msg):
         """Construct a state vector from the latest observation."""
         frame_t = construct_input_vector(
-                self.target,
+                self._target,
                 spiderbot_pose_msg,
-                self.device
+                self._device
         )
-        self.frames.append(frame_t)
-        state_t = torch.cat(list(self.frames), dim=-1)
+        self._frames.append(frame_t)
+        state_t = torch.cat(list(self._frames), dim=-1)
         return state_t
 
     def get_model_weights_file_exists(self):
         """Return if the model weights file exists."""
-        return self.model_weights_file_manager.get_model_weights_exists()
+        return self._model_weights_file_manager.get_model_weights_exists()
 
     def save_model_weights(self, filename_override=None):
         """Save the learned weights to a file."""
         filename = (
             filename_override
             if filename_override else
-            self.model_weights_filename
+            self._model_weights_filename
         )
-        self.logger.info(f'Saving weights: {filename}')
+        self._logger.info(f'Saving weights: {filename}')
         try:
-            self.model_weights_file_manager.save_model_weights(
-                self.actor,
-                self.actor_optimizer,
-                self.critics,
-                self.critic_optimizers,
+            self._model_weights_file_manager.save_model_weights(
+                self._actor,
+                self._actor_optimizer,
+                self._critics,
+                self._critic_optimizers,
                 filename_override
             )
-            self.logger.info(f'Saved weights: {filename}')
+            self._logger.info(f'Saved weights: {filename}')
         except RuntimeError as e:
-            self.logger.warning(f'Failed to save weights: {e}')
+            self._logger.warning(f'Failed to save weights: {e}')
 
     def load_model_weights(self, filename_override=None):
         """Load the learned weights from a file."""
@@ -237,8 +237,8 @@ class DeepSoftActorCriticsPolicy():
             # If the force flag is set or there are no trained model weights,
             # use the provided pretrained weights
             load_pretrained = (
-                self.force_use_pretrained_weights or
-                not self.model_weights_file_manager.get_model_weights_exists()
+                self._force_use_pretrained_weights or
+                not self._model_weights_file_manager.get_model_weights_exists()
             )
 
             # If the pretrained weights should be loaded
@@ -247,45 +247,47 @@ class DeepSoftActorCriticsPolicy():
             # otherwise, load the filename override weights
             # or the training weights
             if load_pretrained and filename_override is None:
-                self.logger.info('Loading pretrained weights')
-                self.model_weights_file_manager.load_pretrained_model_weights(
-                    self.actor,
-                    self.actor_optimizer,
-                    self.critics,
-                    self.critic_optimizers,
-                    self.device
+                self._logger.info('Loading pretrained weights')
+                self._model_weights_file_manager.load_pretrained_model_weights(
+                    self._actor,
+                    self._actor_optimizer,
+                    self._critics,
+                    self._critic_optimizers,
+                    self._device
                 )
             else:
                 filename = (
                     filename_override
                     if filename_override else
-                    self.model_weights_filename
+                    self._model_weights_filename
                 )
-                self.logger.info(f'Loading weights: {filename}')
-                self.model_weights_file_manager.load_model_weights(
-                    self.actor,
-                    self.actor_optimizer,
-                    self.critics,
-                    self.critic_optimizers,
-                    self.device,
+                self._logger.info(f'Loading weights: {filename}')
+                self._model_weights_file_manager.load_model_weights(
+                    self._actor,
+                    self._actor_optimizer,
+                    self._critics,
+                    self._critic_optimizers,
+                    self._device,
                     filename_override
                 )
-                self.logger.info(
+                self._logger.info(
                     f'Loaded weights: {filename}'
                 )
                 self.start_new_training_episode()
         except RuntimeError as e:
-            self.logger.warning(f'Failed to load weights: {e}')
+            self._logger.warning(f'Failed to load weights: {e}')
 
     def delete_saved_weights(self):
         """Delete the saved weights file."""
-        if self.model_weights_file_manager.get_model_weights_exists():
-            self.model_weights_file_manager.delete_model_weights()
-            self.logger.info(f'Deleted weights: {self.model_weights_filename}')
+        if self._model_weights_file_manager.get_model_weights_exists():
+            self._model_weights_file_manager.delete_model_weights()
+            self._logger.info(
+                f'Deleted weights: {self._model_weights_filename}'
+            )
 
     def reset_learned_weights(self):
         """Backup the current weights and start with new random weights."""
-        self.model_weights_file_manager.reset_model_weights()
+        self._model_weights_file_manager.reset_model_weights()
         # Create new actors and critics and optimizers with random weights
         self._create_actor()
         self._create_critics()
@@ -293,12 +295,12 @@ class DeepSoftActorCriticsPolicy():
 
     def set_target(self, target):
         """Update the target."""
-        self.target = target
-        self.reward_function.set_target(self.target)
+        self._target = target
+        self._reward_function.set_target(self._target)
 
     def select_action(self, spiderbot_pose_msg, deterministic=False):
         """Select the next action."""
-        if self.target is None:
+        if self._target is None:
             return None  # Exit early if there is no target
 
         state_t = self._construct_state(spiderbot_pose_msg)
@@ -314,7 +316,7 @@ class DeepSoftActorCriticsPolicy():
         """Select an action deterministically."""
         action_t_np = None
         with torch.no_grad():
-            action_distribution_t = self.actor(state_t)
+            action_distribution_t = self._actor(state_t)
             action_t = action_distribution_t.mean
             bounded_action_t = torch.tanh(action_t)
             action_t_np = bounded_action_t.squeeze(0).cpu().numpy()
@@ -322,7 +324,7 @@ class DeepSoftActorCriticsPolicy():
 
     def _select_action_stochastic(self, state_t):
         """Select an action stochastically."""
-        action_distribution_t = self.actor(state_t)
+        action_distribution_t = self._actor(state_t)
         action_t = action_distribution_t.sample()
         bounded_action_t = torch.tanh(action_t)
         action_t_np = bounded_action_t.squeeze(0).detach().cpu().numpy()
@@ -349,16 +351,16 @@ class DeepSoftActorCriticsPolicy():
             reward_component_values=[]
         )
 
-        if self.target is None:
+        if self._target is None:
             # Return early
             return None, training_status
 
         state_t = self._construct_state(spiderbot_pose)
 
-        if self.current_training_observation is not None:
+        if self._current_training_observation is not None:
             # If there was a previous state,
             # calculate the reward and train the actor-critic
-            self.reward_function.compute_step_reward(
+            self._reward_function.compute_step_reward(
                 training_status,
                 spiderbot_pose,
                 delta_time
@@ -366,26 +368,26 @@ class DeepSoftActorCriticsPolicy():
 
             # Update the observation with the new state and reward
             # and append it to the list of observations
-            self.current_training_observation.update(
+            self._current_training_observation.update(
                 state_t,
                 training_status.step_reward,
                 training_status.episode_terminated
             )
-            self.training_observations.append(
-                self.current_training_observation
+            self._training_observations.append(
+                self._current_training_observation
             )
 
-            if len(self.training_observations) >= self.buffer_size:
+            if len(self._training_observations) >= self._buffer_size:
                 self._train_actor_critic_step()
 
-        self.actor.train()
+        self._actor.train()
         action_t_np, action_t, log_probability_t = (
             self._select_action_stochastic(
                 state_t
             )
         )
 
-        self.current_training_observation = TrainingObservation(
+        self._current_training_observation = TrainingObservation(
             state_t,
             action_t,
             log_probability_t
@@ -395,36 +397,42 @@ class DeepSoftActorCriticsPolicy():
 
     def _train_actor_critic_step(self):
         """Perform a batch of Soft Actor-Critic updates."""
-        self.actor.train()
-        for critic in self.critics:
+        self._actor.train()
+        for critic in self._critics:
             critic.train()
 
         batch_observations = random.sample(
-            self.training_observations,
-            self.batch_size)
+            self._training_observations,
+            self._batch_size
+        )
 
         states_t = torch.cat(
             [observation.state_t for observation in batch_observations],
-            dim=0).to(self.device).view(self.batch_size, -1)
+            dim=0
+        ).to(self._device).view(self._batch_size, -1)
         actions_t = torch.cat(
             [observation.action_t.view(1, -1)
              for observation in batch_observations],
-            dim=0).to(self.device)
+            dim=0
+        ).to(self._device)
         states_tp1 = torch.cat(
             [observation.state_tp1 for observation in batch_observations],
-            dim=0).to(self.device).view(self.batch_size, -1)
+            dim=0
+        ).to(self._device).view(self._batch_size, -1)
         rewards_t = torch.tensor(
             [observation.reward_t for observation in batch_observations],
-            dtype=torch.float32, device=self.device).unsqueeze(1)
+            dtype=torch.float32, device=self._device
+        ).unsqueeze(1)
         trainings_done = torch.tensor(
             [observation.episode_terminated
              for observation in batch_observations],
-            dtype=torch.float32, device=self.device).unsqueeze(1)
+            dtype=torch.float32, device=self._device
+        ).unsqueeze(1)
 
         # Compute Bellman Target (t+1)
 
         with torch.no_grad():
-            action_distributions_tp1 = self.actor(states_tp1)
+            action_distributions_tp1 = self._actor(states_tp1)
             actions_tp1 = action_distributions_tp1.sample()
             bounded_pi_actions_tp1 = torch.tanh(actions_tp1)
             log_probability_tp1 = action_distributions_tp1.log_prob(
@@ -432,7 +440,7 @@ class DeepSoftActorCriticsPolicy():
             ).sum(dim=-1, keepdim=True)
 
             critic_values_tp1_min = None
-            for target_critic in self.target_critics:
+            for target_critic in self._target_critics:
                 critic_values_tp1 = target_critic(
                     states_tp1, bounded_pi_actions_tp1
                 )
@@ -445,21 +453,21 @@ class DeepSoftActorCriticsPolicy():
                         )
                     )
 
-            critic_values_tp1_min -= self.alpha * log_probability_tp1
+            critic_values_tp1_min -= self._alpha * log_probability_tp1
             target_values = (
                 rewards_t + (
-                    (1.0 - trainings_done)
-                    * self.gamma * critic_values_tp1_min
+                    (1.0 - trainings_done) *
+                    self._gamma * critic_values_tp1_min
                 )
             )
 
         # Update Critics
 
         for critic, critic_optimizer in zip(
-            self.critics, self.critic_optimizers
+            self._critics, self._critic_optimizers
         ):
             critic_values_t = critic(states_t, actions_t)
-            critic_losses = self.loss_function(critic_values_t, target_values)
+            critic_losses = self._loss_function(critic_values_t, target_values)
             critic_optimizer.zero_grad()
             critic_losses.backward()
 
@@ -477,11 +485,11 @@ class DeepSoftActorCriticsPolicy():
 
         # Update Actor
 
-        pi_action_distributions_t = self.actor(states_t)
+        pi_action_distributions_t = self._actor(states_t)
         pi_actions_t = pi_action_distributions_t.rsample()
         bounded_pi_actions_t = torch.tanh(pi_actions_t)
         jacobian_correction_t = torch.log(
-            torch.clamp(1.0 - bounded_pi_actions_t.pow(2), self.epsilon)
+            torch.clamp(1.0 - bounded_pi_actions_t.pow(2), self._epsilon)
         )
         corrected_pi_action_distributions_t = (
             pi_action_distributions_t.log_prob(
@@ -493,7 +501,7 @@ class DeepSoftActorCriticsPolicy():
         )
 
         critic_values_t_min = None
-        for critic in self.critics:
+        for critic in self._critics:
             pi_critic_values_t = critic(states_t, bounded_pi_actions_t)
             if critic_values_t_min is None:
                 critic_values_t_min = pi_critic_values_t
@@ -503,12 +511,12 @@ class DeepSoftActorCriticsPolicy():
                 )
 
         actor_losses = (
-            self.alpha * pi_log_probabilities_t - critic_values_t_min
+            self._alpha * pi_log_probabilities_t - critic_values_t_min
         ).mean()
-        self.actor_optimizer.zero_grad()
+        self._actor_optimizer.zero_grad()
         actor_losses.backward()
 
-        for name, parameter in self.actor.named_parameters():
+        for name, parameter in self._actor.named_parameters():
             if parameter.grad is not None and (
                 torch.isnan(parameter.grad).any() or
                 torch.isinf(parameter.grad).any()
@@ -517,17 +525,17 @@ class DeepSoftActorCriticsPolicy():
                     f'NaN/Inf detected in DeepActor backward pass: {name}'
                 )
 
-        nn.utils.clip_grad_norm_(self.actor.parameters(), max_norm=1.0)
-        self.actor_optimizer.step()
+        nn.utils.clip_grad_norm_(self._actor.parameters(), max_norm=1.0)
+        self._actor_optimizer.step()
 
         # Update target critics with Polyak Averaging
         with torch.no_grad():
             for critic, target_critic in zip(
-                    self.critics, self.target_critics
+                    self._critics, self._target_critics
             ):
                 for parameter, target_parameter in zip(
                     critic.parameters(), target_critic.parameters()
                 ):
                     target_parameter.data.mul_(
-                        1.0 - self.tau
-                    ).add_(parameter, alpha=self.tau)
+                        1.0 - self._tau
+                    ).add_(parameter, alpha=self._tau)

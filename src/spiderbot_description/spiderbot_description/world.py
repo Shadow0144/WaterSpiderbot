@@ -26,7 +26,7 @@ class World:
 
     def get_spec_xml(self):
         """Get the spec xml."""
-        return self.spec.to_xml()
+        return self._spec.to_xml()
 
     def _get_model_path(self):
         """Get the path to the model directory from the share directory."""
@@ -50,13 +50,13 @@ class World:
         Loads the Spiderbot partial description from a file
         and adds the legs, completing the model and data.
         """
-        self.xml = self._get_world_model_file()
+        self._xml = self._get_world_model_file()
 
-        self.spec = mujoco.MjSpec.from_file(self.xml)
+        self._spec = mujoco.MjSpec.from_file(self._xml)
 
         # Fix the mesh and texture directory paths
-        self.spec.compiler.meshdir = self.get_mesh_path()
-        self.spec.compiler.texturedir = self.get_texture_path()
+        self._spec.compiler.meshdir = self.get_mesh_path()
+        self._spec.compiler.texturedir = self.get_texture_path()
 
-        self.model = self.spec.compile()
-        self.data = mujoco.MjData(self.model)
+        self._model = self._spec.compile()
+        self._data = mujoco.MjData(self._model)
