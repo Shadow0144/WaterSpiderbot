@@ -1,6 +1,9 @@
 """Series policy training class with population-based selection."""
 
+from rclpy.impl.rcutils_logger import RcutilsLogger
+
 from .abstract_policy_trainer import AbstractPolicyTrainer
+from .policy.candidate import Candidate
 
 
 class SeriesPolicyTrainer(AbstractPolicyTrainer):
@@ -8,10 +11,10 @@ class SeriesPolicyTrainer(AbstractPolicyTrainer):
 
     def __init__(
             self,
-            logger,
-            candidate_topic_prefixes,
-            num_episodes_per_candidate,
-            autosave_checkpoints=True
+            logger: RcutilsLogger,
+            candidate_topic_prefixes: list[str],
+            num_episodes_per_candidate: int,
+            autosave_checkpoints: bool = True
             ):
         """Initialize the class."""
         super().__init__(
@@ -23,7 +26,7 @@ class SeriesPolicyTrainer(AbstractPolicyTrainer):
 
         self._candidate_index = 0
 
-    def get_are_actions_normalized(self):
+    def get_are_actions_normalized(self) -> bool:
         """Return if the angles are pre-scaled or require scaling."""
         candidate = self._get_candidate(None)
         if candidate:
@@ -31,13 +34,16 @@ class SeriesPolicyTrainer(AbstractPolicyTrainer):
         else:
             return False
 
-    def _get_candidate(self, topic_prefix):
+    def _get_candidate(
+            self,
+            topic_prefix: str
+            ) -> Candidate:
         """Get the current candidate if there is one."""
         return self._candidates[
             self._candidate_topic_prefixes[self._candidate_index]
         ]
 
-    def start_new_training_episode(self):
+    def start_new_training_episode(self) -> None:
         """Start another training episode or move to the next candidate."""
         self._episode_number += 1
         self._episode_reward = 0.0
@@ -72,7 +78,7 @@ class SeriesPolicyTrainer(AbstractPolicyTrainer):
         if self._autosave_checkpoints:
             self.save_population_checkpoint()
 
-    def _move_to_next_candidate(self):
+    def _move_to_next_candidate(self) -> None:
         """Create a new candidate or a new population."""
         self._episode_number = 1
         self._candidate_index += 1

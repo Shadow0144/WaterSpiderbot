@@ -1,6 +1,7 @@
 """Sprite class for drawing joysticks."""
 
 import pygame
+from pygame import Surface
 
 
 class JoystickSprite:
@@ -8,10 +9,10 @@ class JoystickSprite:
 
     def __init__(
             self,
-            screen,
-            x,
-            y
-            ):
+            screen: Surface,
+            x: float,
+            y: float
+            ) -> None:
         """Initialize the joystick sprite."""
         self._screen = screen
         self._x = x
@@ -25,7 +26,11 @@ class JoystickSprite:
         self._background_radius = 25
         self._joystick_radius = 20
 
-    def draw(self, x_offset, y_offset):
+    def draw(
+            self,
+            x_offset: float,
+            y_offset: float
+            ) -> None:
         """Draw the joystick sprite."""
         pygame.draw.circle(
             self._screen,

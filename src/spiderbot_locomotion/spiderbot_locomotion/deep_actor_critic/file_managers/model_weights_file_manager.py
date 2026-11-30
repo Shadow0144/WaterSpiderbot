@@ -5,25 +5,31 @@ import os
 from ament_index_python.packages import get_package_share_directory
 
 import torch
+from torch.nn import Module
+from torch.optim import Optimizer
 
 
 class ModelWeightsFileManager():
     """Class for managing neural network learning checkpoint files."""
 
-    def __init__(self, filename, subfolder=''):
+    def __init__(
+            self,
+            filename: str,
+            subfolder: str = ''
+            ) -> None:
         """Store the subfolder."""
         self._filename = filename
         self._subfolder = subfolder
         if not self._filename.endswith('.pt'):
             self._filename = self._filename + '.pt'
 
-    def get_model_weights_path(self):
+    def get_model_weights_path(self) -> None:
         """Get the path to the model weights file from the share directory."""
         share_dir = get_package_share_directory('spiderbot_locomotion')
         model_path = os.path.join(share_dir, self._subfolder, 'model_weights')
         return model_path
 
-    def get_model_weights_exists(self):
+    def get_model_weights_exists(self) -> None:
         """Get if the model weight file exists."""
         filepath = self.get_model_weights_path()
         full_filename = os.path.join(filepath, self._filename)
@@ -31,12 +37,12 @@ class ModelWeightsFileManager():
 
     def save_model_weights(
             self,
-            actor,
-            actor_optimizer,
-            critics,
-            critic_optimizers,
-            filename_override=None
-            ):
+            actor: Module,
+            actor_optimizer: Optimizer,
+            critics: Module,
+            critic_optimizers: Optimizer,
+            filename_override: str | None = None
+            ) -> None:
         """Save the learned weights to a file."""
         filename = (
             filename_override
@@ -61,12 +67,12 @@ class ModelWeightsFileManager():
 
     def load_pretrained_model_weights(
             self,
-            actor,
-            actor_optimizer,
-            critics,
-            critic_optimizers,
-            device
-            ):
+            actor: Module,
+            actor_optimizer: Optimizer,
+            critics: Module,
+            critic_optimizers: Optimizer,
+            device: torch.device
+            ) -> None:
         """Load the pretrained model weights from a file."""
         self.load_model_weights(
             actor,
@@ -79,13 +85,13 @@ class ModelWeightsFileManager():
 
     def load_model_weights(
             self,
-            actor,
-            actor_optimizer,
-            critics,
-            critic_optimizers,
-            device,
-            filename_override=None
-            ):
+            actor: Module,
+            actor_optimizer: Optimizer,
+            critics: Module,
+            critic_optimizers: Optimizer,
+            device: torch.device,
+            filename_override: str | None = None
+            ) -> None:
         """Load learned model weights from a file."""
         filename = (
             filename_override
@@ -119,7 +125,7 @@ class ModelWeightsFileManager():
             ):
                 critic_optimizer.load_state_dict(state_dict)
 
-    def delete_model_weights(self):
+    def delete_model_weights(self) -> None:
         """Delete the saved weights file."""
         filepath = self.get_model_weights_path()
         full_filename = os.path.join(filepath, self._filename)

@@ -1,25 +1,42 @@
 """Converter functions to translate between ROS types and Python."""
 
+from typing import Protocol
 
 from geometry_msgs.msg import Point
 from geometry_msgs.msg import Quaternion
 from geometry_msgs.msg import Vector3
 
 import mujoco
+from mujoco import MjData
+from mujoco import MjModel
+from mujoco import MjSpec
 
 from nav_msgs.msg import Odometry
 
 import numpy as np
 
+from spiderbot_interfaces.msg import LegDescription
 from spiderbot_interfaces.msg import LegPose
 from spiderbot_interfaces.msg import LegTargets
 from spiderbot_interfaces.msg import SpiderbotPose
 from spiderbot_interfaces.msg import SpiderbotTargetPose
+from spiderbot_interfaces.srv import GetSpiderbotDescription
 
 from .spider_leg import SpiderLeg
 
 
-def convert_list_to_vector3(to_convert):
+class MuJoCoBodyView(Protocol):
+    """Protocol for typing hinting for MuJoCo body view."""
+
+    xpos: np.ndarray
+    xquat: np.ndarray
+    xmat: np.ndarray
+    cvel: np.ndarray
+
+
+def convert_list_to_vector3(
+        to_convert: list[float]
+        ) -> Vector3:
     """Convert a Python list to a geometry_msg Vector3."""
     vector3 = Vector3(
         x=to_convert[0],
@@ -29,21 +46,23 @@ def convert_list_to_vector3(to_convert):
     return vector3
 
 
-def convert_vector3_to_list(to_convert):
+def convert_vector3_to_list(
+        to_convert: Vector3
+        ) -> list[float]:
     """Convert a geometry_msg Vector3 to a Python list."""
     return [to_convert.x, to_convert.y, to_convert.z]
 
 
-def create_odometry(body):
+def create_odometry(body: MuJoCoBodyView) -> Odometry:
     """Construct an Odometry message."""
-    msg = Odometry()
-    msg.pose.pose.position = Point(
+    message = Odometry()
+    message.pose.pose.position = Point(
         x=float(body.xpos[0]),
         y=float(body.xpos[1]),
         z=float(body.xpos[2])
     )
     # MuJoCo w,x,y,z -> ROS2 x,y,z,w
-    msg.pose.pose.orientation = Quaternion(
+    message.pose.pose.orientation = Quaternion(
         x=float(body.xquat[1]),
         y=float(body.xquat[2]),
         z=float(body.xquat[3]),
@@ -55,20 +74,23 @@ def create_odometry(body):
     ang_vel_world = np.array([body.cvel[0], body.cvel[1], body.cvel[2]])
     lin_vel_body = rotation.T @ lin_vel_world
     ang_vel_body = rotation.T @ ang_vel_world
-    msg.twist.twist.linear = Vector3(
+    message.twist.twist.linear = Vector3(
         x=float(lin_vel_body[0]),
         y=float(lin_vel_body[1]),
         z=float(lin_vel_body[2])
     )
-    msg.twist.twist.angular = Vector3(
+    message.twist.twist.angular = Vector3(
         x=float(ang_vel_body[0]),
         y=float(ang_vel_body[1]),
         z=float(ang_vel_body[2])
     )
-    return msg
+    return message
 
 
-def construct_leg_pose_msg(leg, leg_name):
+def construct_leg_pose(
+        leg: SpiderLeg,
+        leg_name: str
+        ) -> LegPose:
     """Construct a LegPose message."""
     qposes = leg.get_qposes()
     qvels = leg.get_qvels()
@@ -85,57 +107,61 @@ def construct_leg_pose_msg(leg, leg_name):
     return leg_pose
 
 
-def construct_pose_msg(
-        timestamp,
-        body,
-        tendon_slide_action,
-        leg_names,
-        legs,
-        normalized_torque
-        ):
+def construct_spiderbot_pose(
+        timestamp: float,
+        body: MuJoCoBodyView,
+        tendon_slide_action: float,
+        leg_names: list[str],
+        legs: list[SpiderLeg],
+        normalized_torque: float
+        ) -> SpiderbotPose:
     """Construct a SpiderbotPose message."""
-    msg = SpiderbotPose()
-    msg.timestamp = timestamp
-    msg.body_odometry = create_odometry(
+    message = SpiderbotPose()
+    message.timestamp = timestamp
+    message.body_odometry = create_odometry(
         body
     )
-    msg.tendon_slide_action = tendon_slide_action
+    message.tendon_slide_action = tendon_slide_action
     leg_poses = []
     for leg_name in leg_names:
-        leg_poses.append(construct_leg_pose_msg(
+        leg_poses.append(construct_leg_pose(
             legs[leg_name], leg_name
         ))
-    msg.leg_poses = leg_poses
-    msg.normalized_torque = normalized_torque
-    return msg
+    message.leg_poses = leg_poses
+    message.normalized_torque = normalized_torque
+    return message
 
 
-def construct_target_pose_msg_from_legs(timestamp, leg_names, legs):
+def construct_target_pose_from_legs(
+        timestamp: float,
+        leg_names: list[str],
+        legs: list[SpiderLeg]
+        ) -> SpiderbotTargetPose:
     """Construct a SpiderbotTargetPose message from legs."""
-    msg = SpiderbotTargetPose()
-    msg.timestamp = timestamp
+    message = SpiderbotTargetPose()
+    message.timestamp = timestamp
     leg_poses = []
     leg_poses = []
     for leg_name in leg_names:
-        leg_poses.append(construct_leg_pose_msg(
+        leg_poses.append(construct_leg_pose(
             legs[leg_name], leg_name
         ))
-    msg.leg_poses = leg_poses
-    return msg
+    message.leg_poses = leg_poses
+    return message
 
 
-def construct_target_pose_msg(
-        timestamp,
-        actions_normalized,
-        tendon_slide_action,
-        leg_names,
-        target_qposes
-        ):
+def construct_target_pose(
+        timestamp: float,
+        actions_normalized: bool,
+        tendon_slide_action: float,
+        leg_names: list[str],
+        target_qposes: dict[str, list[float]]
+        ) -> SpiderbotTargetPose:
     """Construct a SpiderbotTargetPose message from target angles."""
-    msg = SpiderbotTargetPose()
-    msg.timestamp = timestamp
-    msg.actions_normalized = actions_normalized
-    msg.tendon_slide_action = tendon_slide_action
+    message = SpiderbotTargetPose()
+    message.timestamp = timestamp
+    message.actions_normalized = actions_normalized
+    message.tendon_slide_action = tendon_slide_action
     leg_poses = []
     for leg_name in leg_names:
         qposes = target_qposes[leg_name]
@@ -147,16 +173,18 @@ def construct_target_pose_msg(
         leg_pose.tibia_qpos = qposes[2]
         leg_pose.tarsus_qpos = qposes[3]
         leg_poses.append(leg_pose)
-    msg.leg_poses = leg_poses
-    return msg
+    message.leg_poses = leg_poses
+    return message
 
 
-def construct_leg_targets_msg(
-        timestamp, leg_names, target_points
-        ):
+def construct_leg_targets(
+        timestamp: float,
+        leg_names: list[str],
+        target_points: dict[str, list[float]]
+        ) -> LegTargets:
     """Construct a LegTargets message."""
-    msg = LegTargets()
-    msg.timestamp = timestamp
+    message = LegTargets()
+    message.timestamp = timestamp
     leg_targets = []
     for leg_name in leg_names:
         current_target = (
@@ -164,11 +192,13 @@ def construct_leg_targets_msg(
         )
         leg_target = convert_list_to_vector3(current_target)
         leg_targets.append(leg_target)
-    msg.leg_targets = leg_targets
-    return msg
+    message.leg_targets = leg_targets
+    return message
 
 
-def convert_spiderbot_description_to_lists(spiderbot_description):
+def convert_spiderbot_description_to_lists(
+        spiderbot_description: GetSpiderbotDescription.Response
+        ) -> tuple[list[LegDescription], list[str], dict[str, list[float]]]:
     """Convert a SpiderbotDescription message into Python lists."""
     leg_descriptions = (
         spiderbot_description.leg_descriptions
@@ -185,7 +215,18 @@ def convert_spiderbot_description_to_lists(spiderbot_description):
     return (leg_descriptions, leg_names, segment_lengths_per_leg)
 
 
-def convert_spiderbot_description_to_variables(spiderbot_description):
+def convert_spiderbot_description_to_variables(
+        spiderbot_description: GetSpiderbotDescription.Response
+        ) -> tuple[
+            list[LegDescription],
+            list[str],
+            dict[str, list[float]],
+            MjSpec,
+            MjModel,
+            MjData,
+            MuJoCoBodyView,
+            dict[str, list[SpiderLeg]]
+            ]:
     """Convert a Spiderbot Description to various variables."""
     leg_descriptions, leg_names, segment_lengths_per_leg = (
         convert_spiderbot_description_to_lists(

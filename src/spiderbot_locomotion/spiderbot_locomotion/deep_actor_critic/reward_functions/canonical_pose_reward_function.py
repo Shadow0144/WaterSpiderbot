@@ -2,11 +2,20 @@
 
 import math
 
+from rclpy.impl.rcutils_logger import RcutilsLogger
+
+from spiderbot_interfaces.msg import SpiderbotPose
+
+from .training_status import TrainingStatus
+
 
 class CanonicalPoseRewardFunction():
     """Convenience class to calculate the reward for a single step of RL."""
 
-    def __init__(self, logger):
+    def __init__(
+            self,
+            logger: RcutilsLogger
+            ) -> None:
         """Initialize the reward calculator."""
         self._logger = logger
 
@@ -54,12 +63,15 @@ class CanonicalPoseRewardFunction():
         self._max_tilt = 1.0
         self._min_height = 0.0
 
-    def set_target(self, target):
+    def set_target(
+            self,
+            target: list[float]
+            ) -> None:
         """Set the training target."""
         self._target = target
         self._target_reached = False
 
-    def start_new_training_episode(self):
+    def start_new_training_episode(self) -> None:
         """Reset the internal state variables for the episode."""
         self._previous_x = None
         self._previous_y = None
@@ -71,10 +83,10 @@ class CanonicalPoseRewardFunction():
 
     def compute_step_reward(
             self,
-            training_status,
-            spiderbot_pose,
-            delta_time
-            ):
+            training_status: TrainingStatus,
+            spiderbot_pose: SpiderbotPose,
+            delta_time: float
+            ) -> None:
         """Calculate per-step reward."""
         if (
             self._target is None or

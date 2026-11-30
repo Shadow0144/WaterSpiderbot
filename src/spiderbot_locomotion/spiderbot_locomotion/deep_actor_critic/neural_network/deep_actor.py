@@ -10,10 +10,10 @@ class DeepActor(nn.Module):
 
     def __init__(
             self,
-            num_inputs,
-            num_feature_hiddens,
-            num_outputs
-            ):
+            num_inputs: int,
+            num_feature_hiddens: int,
+            num_outputs: int
+            ) -> None:
         """Initialize the Actor."""
         super().__init__()
 
@@ -45,7 +45,7 @@ class DeepActor(nn.Module):
         )
         self._actor_log_std = nn.Parameter(torch.zeros(self._num_outputs))
 
-    def forward(self, state_t):
+    def forward(self, state_t: torch.Tensor) -> torch.Tensor:
         """Forward pass."""
         # Get the features of the current state
         features_t = self._feature_extractor(state_t)

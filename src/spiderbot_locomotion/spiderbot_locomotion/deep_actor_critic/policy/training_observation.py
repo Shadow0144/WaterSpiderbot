@@ -11,7 +11,7 @@ class TrainingObservation:
             state_t: torch.Tensor,
             action_t: torch.Tensor,
             log_probability_t: torch.Tensor
-            ):
+            ) -> None:
         """Initialize the training observation."""
         self.state_t = state_t
         self.action_t = action_t
@@ -22,7 +22,7 @@ class TrainingObservation:
             state_tp1: torch.Tensor,
             reward_t: float,
             episode_terminated: bool
-            ):
+            ) -> None:
         """Update with the results of the action."""
         self.state_tp1 = state_tp1
         self.reward_t = reward_t

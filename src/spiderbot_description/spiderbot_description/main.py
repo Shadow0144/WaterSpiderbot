@@ -1,12 +1,14 @@
 """Runs a node for describing a Spiderbot."""
 
+from typing import List
+
 import rclpy
 from rclpy.executors import ExternalShutdownException
 
 from .description_node import DescriptionNode
 
 
-def main(args=None):
+def main(args: List[str] | None = None) -> None:
     """Run the Spiderbot descriptor."""
     rclpy.init(args=args)
     description_node = None

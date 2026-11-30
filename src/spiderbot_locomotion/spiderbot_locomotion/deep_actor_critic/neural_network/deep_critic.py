@@ -9,9 +9,9 @@ class DeepCritic(nn.Module):
 
     def __init__(
             self,
-            num_inputs,
-            num_hiddens,
-            num_outputs
+            num_inputs: int,
+            num_hiddens: int,
+            num_outputs: int
             ):
         """Initialize the Critic."""
         super().__init__()
@@ -37,7 +37,11 @@ class DeepCritic(nn.Module):
             )
         )
 
-    def forward(self, state_t, action_t=None):
+    def forward(
+            self,
+            state_t: torch.Tensor,
+            action_t: torch.Tensor | None = None
+            ) -> torch.Tensor:
         """Forward pass."""
         if action_t is None:
             critic_input = state_t

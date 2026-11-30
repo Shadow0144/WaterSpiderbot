@@ -3,7 +3,11 @@
 import math
 import time
 
+from geometry_msgs.msg import Pose
+
 import pygame
+
+from rclpy.node import Node
 
 from .joystick_sprite import JoystickSprite
 from .key_sprite import KeySprite
@@ -12,7 +16,10 @@ from .key_sprite import KeySprite
 class Controller:
     """Create a window and manage user input."""
 
-    def __init__(self, node):
+    def __init__(
+            self,
+            node: Node
+            ) -> None:
         """Initialize the controller."""
         self._node = node
 
@@ -85,15 +92,15 @@ class Controller:
         self._joystick_2_x = 0.0
         self._joystick_2_y = 0.0
 
-    def destroy(self):
+    def destroy(self) -> None:
         """Clean up the pygame."""
         pygame.quit()
 
-    def get_is_running(self):
+    def get_is_running(self) -> bool:
         """Return if the window is still open and pygame is runnning."""
         return self._running
 
-    def _poll_keyboard(self):
+    def _poll_keyboard(self) -> None:
         """Get the keyboard state."""
         target_x = self._spiderbot_body_x
         target_y = self._spiderbot_body_y
@@ -148,7 +155,7 @@ class Controller:
         ]
         self._node.set_target(target)
 
-    def _poll_controller(self):
+    def _poll_controller(self) -> None:
         """Get the controller state."""
         if not self._left_joystick:
             return
@@ -191,7 +198,10 @@ class Controller:
         ]
         self._node.set_target(target)
 
-    def update_spiderbot_pose(self, pose):
+    def update_spiderbot_pose(
+            self,
+            pose: Pose
+            ) -> None:
         """Handle the updated Spiderbot pose."""
         # Position
         self._spiderbot_body_x = pose.position.x
@@ -207,7 +217,7 @@ class Controller:
 
         pygame.display.flip()
 
-    def _draw(self):
+    def _draw(self) -> None:
         """Draw the window."""
         self._screen.fill(self._window_background_color)
 
@@ -225,7 +235,7 @@ class Controller:
             self._joystick_2_x, self._joystick_2_y
         )
 
-    def update(self):
+    def update(self) -> None:
         """Update the inputs and the window."""
         if not self.get_is_running():
             return

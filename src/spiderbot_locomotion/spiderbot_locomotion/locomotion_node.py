@@ -21,7 +21,7 @@ from .locomotion_module import LocomotionModule
 class LocomotionNode(Node):
     """Spiderbot locomotion using a deep learning actor-critic."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize and run a Spiderbot locomotor."""
         super().__init__('locomotion_node')
 
@@ -118,11 +118,11 @@ class LocomotionNode(Node):
 
         self.get_logger().info('Spiderbot locomotion node started')
 
-    def is_running(self):
+    def is_running(self) -> bool:
         """Return if the node is running or if it's ready to shut down."""
         return True
 
-    def _get_spiderbot_description(self):
+    def _get_spiderbot_description(self) -> None:
         """Get the spec xml from the description."""
         request = GetSpiderbotDescription.Request()
         future = self._spiderbot_description_client.call_async(request)
@@ -130,7 +130,7 @@ class LocomotionNode(Node):
         result = future.result()
         self._spiderbot_description = result
 
-    def _get_training_configuration(self):
+    def _get_training_configuration(self) -> None:
         """Get the training configuration from the brain."""
         request = GetTrainingConfiguration.Request()
         future = self._get_training_configuration_client.call_async(request)
@@ -151,7 +151,7 @@ class LocomotionNode(Node):
         else:
             self._topic_prefixes = ['']
 
-    def _create_spiderbot_topics(self):
+    def _create_spiderbot_topics(self) -> None:
         """Create all the topics unique to each spiderbot."""
         self._spiderbot_target_pose_publishers = {}
         self._leg_set_targets_publishers = {}
@@ -186,46 +186,70 @@ class LocomotionNode(Node):
                 )
             )
 
-            target_callback_full = (
-                partial(self._target_callback, topic_prefix)
+            locomotion_target_callback_full = (
+                partial(self._locomotion_target_callback, topic_prefix)
             )
             self._target_subscriptions[topic_prefix] = (
                 self.create_subscription(
                     LocomotionTarget,
                     f'{topic_prefix}locomotion_target',
-                    target_callback_full,
+                    locomotion_target_callback_full,
                     10
                 )
             )
 
-    def _start_training_episode_callback(self, request, response):
+    def _start_training_episode_callback(
+            self,
+            _: Trigger.Request,
+            response: Trigger.Response
+            ) -> Trigger.Response:
         """Start a new training episode."""
         self._locomotion_module.start_training_episode()
         response.success = True
         return response
 
-    def _spiderbot_pose_callback(self, topic_prefix, msg):
+    def _spiderbot_pose_callback(
+            self,
+            topic_prefix: str,
+            message: SpiderbotPose
+            ) -> None:
         """Publish a set of leg targets whenever a new pose is received."""
         if self._locomotion_module is not None:
-            self._locomotion_module.update(topic_prefix, msg)
+            self._locomotion_module.update(topic_prefix, message)
 
-    def _target_callback(self, topic_prefix, msg):
+    def _locomotion_target_callback(
+            self,
+            topic_prefix: str,
+            message: LocomotionTarget
+            ) -> None:
         """Reset the simuation and has the Spiderbot move to the target."""
         if self._locomotion_module is not None:
-            self._locomotion_module.set_target(topic_prefix, msg)
+            self._locomotion_module.set_target(topic_prefix, message)
 
-    def _reset_learned_weights_callback(self, request, response):
+    def _reset_learned_weights_callback(
+            self,
+            _: Trigger.Request,
+            response: Trigger.Response
+            ) -> Trigger.Response:
         """Backup the current weights and start with new random weights."""
         self._locomotion_module.reset_learned_weights()
         response.success = True
         response.message = 'Success'
         return response
 
-    def publish_target_pose(self, topic_prefix, msg):
+    def publish_target_pose(
+            self,
+            topic_prefix: str,
+            message: SpiderbotTargetPose
+            ) -> None:
         """Publish target angles for the leg actuators."""
-        self._spiderbot_target_pose_publishers[topic_prefix].publish(msg)
+        self._spiderbot_target_pose_publishers[topic_prefix].publish(message)
 
-    def publish_training_status(self, topic_prefix, training_status):
+    def publish_training_status(
+            self,
+            topic_prefix: str,
+            training_status: TrainingStatus
+            ) -> None:
         """Publish information on the training and the reward."""
         msg = TrainingStatus()
         msg.step_reward = training_status.step_reward

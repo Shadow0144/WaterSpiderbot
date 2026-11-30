@@ -3,14 +3,23 @@
 import math
 
 import mujoco
+from mujoco import MjData
+from mujoco import MjModel
 
 import numpy as np
 
 from spiderbot_common import (
     SpiderLeg,
-    construct_pose_msg,
+    construct_spiderbot_pose,
     convert_vector3_to_list
 )
+
+from spiderbot_interfaces.msg import LegTargets
+from spiderbot_interfaces.msg import LocomotionTarget
+from spiderbot_interfaces.msg import SpiderbotPose
+from spiderbot_interfaces.msg import SpiderbotTargetPose
+from spiderbot_interfaces.srv import GetSpiderbotDescription
+from spiderbot_interfaces.srv import GetWorldDescription
 
 
 class SimulatedSpiderbot():
@@ -18,9 +27,10 @@ class SimulatedSpiderbot():
 
     def __init__(
             self,
-            topic_prefix,
-            world_description,
-            spiderbot_description):
+            topic_prefix: str,
+            world_description: GetWorldDescription.Response,
+            spiderbot_description: GetSpiderbotDescription.Response
+            ) -> None:
         """Initialize the Spiderbot."""
         self._topic_prefix = topic_prefix
         self._world_description = world_description
@@ -126,7 +136,7 @@ class SimulatedSpiderbot():
         max_forceranges = self._model.actuator_forcerange[:, 1]
         self._max_total_torque = np.sum(max_forceranges)
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset the Spiderbot to its starting state."""
         mujoco.mj_resetData(self._model, self._data)
         # Move the target back to where it should be if necessary
@@ -141,25 +151,38 @@ class SimulatedSpiderbot():
         for leg_name in self._leg_names:
             self._legs[leg_name].reset_leg()
 
-    def get_model(self):
+    def get_model(self) -> MjModel:
         """Return the MuJoCo model."""
         return self._model
 
-    def get_data(self):
+    def get_data(self) -> MjData:
         """Return the MuJoCo data."""
         return self._data
 
-    def scale_action_to_range(self, action, range_low, half_range):
+    def scale_action_to_range(
+            self,
+            action: float,
+            range_low: float,
+            half_range: float
+            ) -> float:
         """Scale up an action in the range [-1, 1] to its full range."""
         return (range_low + ((action + 1.0) * half_range))
 
-    def scale_position_to_action(self, position, range_low, half_range):
+    def scale_position_to_action(
+            self,
+            position: float,
+            range_low: float,
+            half_range: float
+            ) -> float:
         """Scale down a position in its full range to the range [-1, 1]."""
         return ((position - (range_low + half_range)) / half_range)
 
-    def set_leg_targets(self, targets_msg):
+    def set_leg_targets(
+            self,
+            leg_targets: LegTargets
+            ) -> None:
         """Move the mocaps to the targets."""
-        leg_target_values = targets_msg.leg_targets
+        leg_target_values = leg_targets.leg_targets
         if len(leg_target_values) != len(self._leg_names):
             return  # Break early
         leg_targets = dict(zip(self._leg_names, leg_target_values))
@@ -170,13 +193,16 @@ class SimulatedSpiderbot():
                 convert_vector3_to_list(leg_targets[leg_name])
             )
 
-    def set_target_pose(self, target_pose_msg):
+    def set_target_pose(
+            self,
+            spiderbot_target_pose: SpiderbotTargetPose
+            ) -> None:
         """Set the target pose."""
-        leg_poses_values = target_pose_msg.leg_poses
+        leg_poses_values = spiderbot_target_pose.leg_poses
         if len(leg_poses_values) != len(self._leg_names):
             return  # Break early
         tendon_slide_position = self.scale_action_to_range(
-            target_pose_msg.tendon_slide_action,
+            spiderbot_target_pose.tendon_slide_action,
             self._tendon_actuator_limit_low,
             self._tendon_actuator_limit_half_range
         )
@@ -184,7 +210,7 @@ class SimulatedSpiderbot():
             tendon_slide_position
         )
         leg_poses = dict(zip(self._leg_names, leg_poses_values))
-        if target_pose_msg.actions_normalized:
+        if spiderbot_target_pose.actions_normalized:
             for leg_name in self._leg_names:
                 leg_pose = leg_poses[leg_name]
                 self._legs[leg_name].set_leg_actions(
@@ -203,16 +229,19 @@ class SimulatedSpiderbot():
                     leg_pose.tarsus_qpos
                 )
 
-    def set_target(self, target_msg):
+    def set_target(
+            self,
+            locomotion_target: LocomotionTarget
+            ) -> None:
         """Set the target for locomotion."""
         self._target_visible = True
         alpha = 1.0  # 0.75
         self._target_position = [
-            target_msg.target_x,
-            target_msg.target_y,
+            locomotion_target.target_x,
+            locomotion_target.target_y,
             self._target_z
         ]
-        half_theta = target_msg.target_theta / 2.0
+        half_theta = locomotion_target.target_theta / 2.0
         self._target_quaternion = [
             np.cos(half_theta), 0.0, 0.0, np.sin(half_theta)
         ]
@@ -225,11 +254,11 @@ class SimulatedSpiderbot():
             self._target_quaternion
         )
 
-    def _get_tendon_position(self):
+    def _get_tendon_position(self) -> None:
         """Get the tendon position."""
         return self._data.qpos[self._tendon_joint_qpos_adr]
 
-    def _get_tendon_action(self):
+    def _get_tendon_action(self) -> float:
         """Get the tendon position."""
         return self.scale_position_to_action(
             self._get_tendon_position(),
@@ -237,20 +266,23 @@ class SimulatedSpiderbot():
             self._tendon_actuator_limit_half_range
         )
 
-    def _get_torque(self):
+    def _get_torque(self) -> float:
         """Get the torque of the actuators."""
         total_torque = 0.0
         for leg_name in self._leg_names:
             total_torque += self._legs[leg_name].get_torque()
         return total_torque
 
-    def _get_normalized_torque(self):
+    def _get_normalized_torque(self) -> float:
         """Get the normalized torque of all the actuators."""
         return (self._get_torque() / self._max_total_torque)
 
-    def create_pose_message(self, last_timestamp):
+    def create_pose_message(
+            self,
+            last_timestamp: float
+            ) -> SpiderbotPose:
         """Get the pose as a message."""
-        spiderbot_pose_msg = construct_pose_msg(
+        spiderbot_pose = construct_spiderbot_pose(
             last_timestamp,
             self._body,
             self._get_tendon_action(),
@@ -258,9 +290,9 @@ class SimulatedSpiderbot():
             self._legs,
             self._get_normalized_torque()
         )
-        return spiderbot_pose_msg
+        return spiderbot_pose
 
-    def _update_pose_arrow(self):
+    def _update_pose_arrow(self) -> None:
         """Move the pose arrows to match the pose."""
         self._pose_arrow_position = [
             self._body.xpos[0],
@@ -285,7 +317,7 @@ class SimulatedSpiderbot():
             self._pose_arrow_quaternion
         )
 
-    def step(self):
+    def step(self) -> None:
         """Step the simulation."""
         mujoco.mj_step(self._model, self._data)
         self._update_pose_arrow()

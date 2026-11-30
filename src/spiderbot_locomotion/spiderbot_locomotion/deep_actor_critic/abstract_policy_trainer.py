@@ -3,8 +3,16 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 
+import numpy as np
+
+from rclpy.impl.rcutils_logger import RcutilsLogger
+
+from spiderbot_interfaces.msg import SpiderbotPose
+
 from .file_managers.checkpoint_file_manager import CheckpointFileManager
 from .policy.candidate import Candidate
+from .policy.deep_soft_actor_critics_policy import DeepSoftActorCriticsPolicy
+from .reward_functions.training_status import TrainingStatus
 
 
 class AbstractPolicyTrainer(ABC):
@@ -12,11 +20,11 @@ class AbstractPolicyTrainer(ABC):
 
     def __init__(
             self,
-            logger,
-            candidate_topic_prefixes,
-            num_episodes_per_candidate,
-            autosave_checkpoints=True
-            ):
+            logger: RcutilsLogger,
+            candidate_topic_prefixes: list[str],
+            num_episodes_per_candidate: int,
+            autosave_checkpoints: bool = True
+            ) -> None:
         """Initialize the class."""
         self._logger = logger
         self._candidate_topic_prefixes = candidate_topic_prefixes
@@ -38,7 +46,7 @@ class AbstractPolicyTrainer(ABC):
         self._candidates = {}
         self._generate_candidates()
 
-    def _generate_candidates(self):
+    def _generate_candidates(self) -> None:
         """Create all the candidates in the generation."""
         # Candidate topic prefixes determine the name and number of
         # candidates, but they will not be used in the topics themselves
@@ -53,7 +61,10 @@ class AbstractPolicyTrainer(ABC):
                     )
                 )
 
-    def _create_candidate_filename(self, topic_prefix):
+    def _create_candidate_filename(
+            self,
+            topic_prefix: str
+            ) -> str:
         """Create a candidate filename from the system clock."""
         candidate_name = topic_prefix[:-1]  # Remove the '/'
         candidate_time = datetime.now().strftime('%Y-%m-%d-%H-%M-%S')
@@ -63,15 +74,15 @@ class AbstractPolicyTrainer(ABC):
         return candidate_filename
 
     @abstractmethod
-    def get_are_actions_normalized(self):
-        """Return if the angles are pre-scaled or require scaling."""
+    def get_are_actions_normalized(self) -> bool:
+        """Return if the actions are pre-scaled or require scaling."""
         pass
 
-    def get_population_checkpoint_exists(self):
+    def get_population_checkpoint_exists(self) -> bool:
         """Get if the population checkpoint file exists."""
         return self._checkpoint_file_manager.get_population_checkpoint_exists()
 
-    def save_population_checkpoint(self):
+    def save_population_checkpoint(self) -> None:
         """Save the current state of the population training."""
         self._logger.info('Saving population')
         for candidate in self._candidates.values():
@@ -87,7 +98,7 @@ class AbstractPolicyTrainer(ABC):
         except RuntimeError as e:
             self._logger.warning(f'Failed to save population: {e}')
 
-    def load_population_checkpoint(self):
+    def load_population_checkpoint(self) -> None:
         """Load a population training state."""
         try:
             self._logger.info('Loading population')
@@ -125,7 +136,7 @@ class AbstractPolicyTrainer(ABC):
         except (RuntimeError, FileNotFoundError) as e:
             self._logger.warning(f'Failed to load population: {e}')
 
-    def delete_population_checkpoint(self):
+    def delete_population_checkpoint(self) -> None:
         """Delete a population checkpoint file."""
         if self._checkpoint_file_manager.get_population_checkpoint_exists():
             self._checkpoint_file_manager.delete_population_checkpoint()
@@ -134,28 +145,46 @@ class AbstractPolicyTrainer(ABC):
                 candidate.delete_model_weights()
 
     @abstractmethod
-    def _get_candidate(self, topic_prefix):
+    def _get_candidate(
+            self,
+            topic_prefix: str
+            ) -> Candidate | None:
         """Get the current candidate if there is one."""
         pass
 
-    def get_policy(self, topic_prefix):
+    def get_policy(
+            self,
+            topic_prefix: str
+            ) -> DeepSoftActorCriticsPolicy:
         """Get the current policy."""
         return self._get_candidate(topic_prefix).policy
 
-    def set_target(self, topic_prefix, target):
+    def set_target(
+            self,
+            topic_prefix: str,
+            target: list[float]
+            ) -> None:
         """Set the target for the policy to approach."""
         candidate = self._get_candidate(topic_prefix)
         if candidate:
             candidate.set_target(target)
 
-    def train_step(self, topic_prefix, spiderbot_pose_msg, delta_time):
+    def train_step(
+            self,
+            topic_prefix: str,
+            spiderbot_pose: SpiderbotPose,
+            delta_time: float
+            ) -> tuple[
+                np.ndarray | None,
+                TrainingStatus | None
+            ]:
         """Perform a single training step."""
         candidate = self._get_candidate(topic_prefix)
         if not candidate:
             return None, None
 
         action_t, training_status = (
-            candidate.train_step(spiderbot_pose_msg, delta_time)
+            candidate.train_step(spiderbot_pose, delta_time)
         )
 
         if action_t is None or training_status is None:
@@ -187,11 +216,11 @@ class AbstractPolicyTrainer(ABC):
         return action_t, training_status
 
     @abstractmethod
-    def start_new_training_episode(self):
+    def start_new_training_episode(self) -> None:
         """Start another training episode or move to the next candidate."""
         pass
 
-    def _generate_next_generation(self):
+    def _generate_next_generation(self) -> None:
         """Select the best member of the population and re-seed using that."""
         # Find the candidate with the highest candidate reward to be the
         # parent of the next generation

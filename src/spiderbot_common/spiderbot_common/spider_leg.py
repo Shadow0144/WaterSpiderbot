@@ -1,5 +1,10 @@
 """Common class for a spider leg."""
+
 import mujoco
+from mujoco import (
+    MjData,
+    MjModel
+)
 
 import numpy as np
 
@@ -12,12 +17,12 @@ class SpiderLeg:
 
     def __init__(
             self,
-            leg_id,
-            segment_lengths,
-            model,
-            data,
-            topic_prefix=''
-            ):
+            leg_id: str,
+            segment_lengths: list[float],
+            model: MjModel,
+            data: MjData,
+            topic_prefix: str = ''
+            ) -> None:
         """Initialize a spider leg."""
         self._leg_id = leg_id
         self._segment_lengths = segment_lengths
@@ -144,33 +149,44 @@ class SpiderLeg:
         self._q_target = self._data.qpos[self._leg_qpos_adrs].copy()
         self._q_cmd_filtered = self._q_target.copy()
 
-    def scale_action_to_range(self, action, range_low, half_range):
+    def reset_leg(self) -> None:
+        """Reset the leg to its initial state."""
+        self.set_mocap_target_visible(False)
+        self._q_target - self._data.qpos[self._leg_qpos_adrs].copy()
+        self._q_cmd_filtered = self._q_target.copy()
+
+    def scale_action_to_range(
+            self,
+            action: float,
+            range_low: float,
+            half_range: float
+            ) -> float:
         """Scale up the action in the range [-1, 1] to the full range."""
         return (range_low + ((action + 1.0) * half_range))
 
-    def set_coxa_target_angle(self, target_angle):
+    def set_coxa_target_angle(self, target_angle: float) -> None:
         """Set the target angle for the coxa joint."""
         self._data.ctrl[self._servo_coxa_actuator_id] = target_angle
 
-    def set_femur_target_angle(self, target_angle):
+    def set_femur_target_angle(self, target_angle: float) -> None:
         """Set the target angle for the femur joint."""
         self._data.ctrl[self._servo_femur_actuator_id] = target_angle
 
-    def set_tibia_target_angle(self, target_angle):
+    def set_tibia_target_angle(self, target_angle: float) -> None:
         """Set the target angle for the tibia joint."""
         self._data.ctrl[self._servo_tibia_actuator_id] = target_angle
 
-    def set_tarsus_target_angle(self, target_angle):
+    def set_tarsus_target_angle(self, target_angle: float) -> None:
         """Set the target angle for the tarsus joint."""
         self._data.ctrl[self._servo_tarsus_actuator_id] = target_angle
 
     def set_leg_target_angles(
             self,
-            coxa_target_angle,
-            femur_target_angle,
-            tibia_target_angle,
-            tarsus_target_angle
-            ):
+            coxa_target_angle: float,
+            femur_target_angle: float,
+            tibia_target_angle: float,
+            tarsus_target_angle: float
+            ) -> None:
         """Set the target angles for the leg joints."""
         self.set_coxa_target_angle(coxa_target_angle)
         self.set_femur_target_angle(femur_target_angle)
@@ -179,11 +195,11 @@ class SpiderLeg:
 
     def set_leg_actions(
             self,
-            coxa_action,
-            femur_action,
-            tibia_action,
-            tarsus_action
-            ):
+            coxa_action: float,
+            femur_action: float,
+            tibia_action: float,
+            tarsus_action: float
+            ) -> None:
         """Actions are in the range [-1, 1] and need to be scaled up."""
         coxa_target_angle = self.scale_action_to_range(
             coxa_action,
@@ -212,38 +228,38 @@ class SpiderLeg:
             tarsus_target_angle
         )
 
-    def get_qposes(self):
+    def get_qposes(self) -> np.ndarray:
         """Return the qposes of all actuators."""
         return self._data.qpos[self._leg_qpos_adrs]
 
-    def get_qvels(self):
+    def get_qvels(self) -> np.ndarray:
         """Return the qvels of all actuators."""
         return self._data.qvel[self._leg_dof_adrs]
 
-    def get_leg_base_xyz(self):
+    def get_leg_base_xyz(self) -> np.ndarray:
         """Return the position of the leg base."""
         return self._data.site_xpos[self._leg_base_site_id]
 
-    def get_leg_base_rotation_matrix(self):
+    def get_leg_base_rotation_matrix(self) -> np.ndarray:
         """Return the rotation matrix the leg base."""
         mat = self._data.site_xmat[self._leg_base_site_id].reshape(3, 3)
         return mat
 
-    def get_leg_base_rpy(self):
+    def get_leg_base_rpy(self) -> list[float]:
         """Return the roll, pitch, and yaw of the leg base."""
         mat = self.get_leg_base_rotation_matrix()
         return matrix_to_rpy(mat)
 
-    def get_claw_xyz(self):
+    def get_claw_xyz(self) -> np.ndarray:
         """Return the position of the claw."""
         return self._data.site_xpos[self._claw_tip_site_id]
 
-    def get_claw_rpy(self):
+    def get_claw_rpy(self) -> list[float]:
         """Return the roll, pitch, and yaw of the claw."""
         mat = self._data.site_xmat[self._claw_tip_site_id].reshape(3, 3)
         return matrix_to_rpy(mat)
 
-    def get_torque(self):
+    def get_torque(self) -> float:
         """Get the estimated torque of the actuators."""
         coxa_torque = abs(
             self._data.actuator_force[self._servo_coxa_actuator_id]
@@ -265,14 +281,20 @@ class SpiderLeg:
         ])
         return total_torque
 
-    def set_mocap_target_visible(self, visible):
+    def set_mocap_target_visible(
+            self,
+            visible: bool
+            ) -> None:
         """Toggle if the targets are visible."""
         if self._mocap_target_visible != visible:
             self._mocap_target_visible = visible
             alpha = 1.0 if visible else 0.0  # 0.75 if visible else 0.0
             self._model.geom_rgba[self._target_geom_id, 3] = alpha
 
-    def set_mocap_target(self, mocap_target_local):
+    def set_mocap_target(
+            self,
+            mocap_target_local: list[float]
+            ) -> None:
         """Set the target angles for the leg joints."""
         leg_base_pos = self.get_leg_base_xyz()
         leg_base_rot = self.get_leg_base_rotation_matrix()
@@ -288,11 +310,11 @@ class SpiderLeg:
     # solving the ik
     def move_claw_to_cartesian(
             self,
-            target_xyz,
-            target_rpy=None,
-            relative=True,
-            max_ik_iterations=5
-            ):
+            target_xyz: list[float],
+            target_rpy: list[float] | None = None,
+            relative: bool = True,
+            max_ik_iterations: int = 5
+            ) -> None:
         """Move the tip of a leg to a point in Cartesian space."""
         # q_target = q_current + J^-1_p(x_target - x_current)
         # J is the Jacobian
@@ -452,9 +474,3 @@ class SpiderLeg:
             self._q_cmd_filtered[1],
             self._q_cmd_filtered[2]
         )
-
-    def reset_leg(self):
-        """Reset the leg to its initial state."""
-        self.set_mocap_target_visible(False)
-        self._q_target - self._data.qpos[self._leg_qpos_adrs].copy()
-        self._q_cmd_filtered = self._q_target.copy()

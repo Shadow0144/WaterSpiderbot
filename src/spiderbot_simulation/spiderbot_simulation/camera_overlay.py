@@ -1,6 +1,10 @@
 """Renders what a camera views over the main scene."""
 
 import mujoco
+from mujoco import MjData
+from mujoco import MjModel
+from mujoco import MjrContext
+from mujoco import MjrRect
 
 
 class CameraOverlay():
@@ -8,13 +12,13 @@ class CameraOverlay():
 
     def __init__(
             self,
-            model,
-            data,
-            viewer_context,
-            viewport,
-            camera_name,
-            camera_id
-            ):
+            model: MjModel,
+            data: MjData,
+            viewer_context: MjrContext,
+            viewport: MjrRect,
+            camera_name: str,
+            camera_id: int
+            ) -> None:
         """Initialize the overlay."""
         self._model = model
         self._data = data
@@ -34,7 +38,7 @@ class CameraOverlay():
 
         self._opt = mujoco.MjvOption()
 
-    def add_overlay(self):
+    def add_overlay(self) -> None:
         """Draw the camera overlay over the scene."""
         mujoco.mjv_updateScene(
             self._model,

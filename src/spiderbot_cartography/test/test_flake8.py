@@ -21,7 +21,7 @@ import pytest
 
 @pytest.mark.flake8
 @pytest.mark.linter
-def test_flake8():
+def test_flake8() -> None:
     """Test flake8."""
     rc, errors = main_with_errors(argv=[])
     assert rc == 0, \

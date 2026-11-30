@@ -13,7 +13,7 @@ from .world import World
 class DescriptionNode(Node):
     """A description node for a Spiderbot."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize and describe a Spiderbot."""
         super().__init__('description_node')
 
@@ -37,11 +37,15 @@ class DescriptionNode(Node):
 
         self.get_logger().info('Spiderbot description node started')
 
-    def is_running(self):
+    def is_running(self) -> bool:
         """Return if the node is running or if it's ready to shut down."""
         return True
 
-    def _get_spiderbot_description_callback(self, request, response):
+    def _get_spiderbot_description_callback(
+            self,
+            _: GetSpiderbotDescription.Request,
+            response: GetSpiderbotDescription.Response
+            ) -> GetSpiderbotDescription.Response:
         """Publish the Spiderbot description."""
         leg_descriptions = []
         segment_lengths_per_leg = self._spiderbot.get_segment_lengths_per_leg()
@@ -58,7 +62,11 @@ class DescriptionNode(Node):
         response.spec_xml = self._spiderbot.get_spec_xml()
         return response
 
-    def _get_world_description_callback(self, request, response):
+    def _get_world_description_callback(
+            self,
+            _: GetWorldDescription.Request,
+            response: GetWorldDescription.Response
+            ) -> GetWorldDescription.Response:
         """Publish the world description."""
         response.mesh_dir = self._world.get_mesh_path()
         response.texture_dir = self._world.get_texture_path()

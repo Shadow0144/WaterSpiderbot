@@ -1,8 +1,12 @@
 """Overlay for displaying information about a scene."""
 
 import mujoco
+from mujoco import MjrContext
+from mujoco import MjrRect
 
 import numpy as np
+
+from spiderbot_interfaces.msg import TrainingStatus
 
 
 class SceneOverlay():
@@ -10,11 +14,11 @@ class SceneOverlay():
 
     def __init__(
             self,
-            viewer_context,
-            viewport,
-            topic_prefix,
-            train_parallel
-            ):
+            viewer_context: MjrContext,
+            viewport: MjrRect,
+            topic_prefix: str,
+            train_parallel: bool
+            ) -> None:
         """Initialize the overlay."""
         self._viewer_context = viewer_context
         self._viewport = viewport
@@ -57,37 +61,43 @@ class SceneOverlay():
 
     def set_training_configuration(
             self,
-            num_targets_per_episode,
-            num_episodes_per_candidate,
-            num_candidates_per_generation
-            ):
+            num_targets_per_episode: int,
+            num_episodes_per_candidate: int,
+            num_candidates_per_generation: int
+            ) -> None:
         """Set the training configuration for the display."""
         self._display_num_limits = True
         self._num_targets_per_episode = num_targets_per_episode
         self._num_episodes_per_candidate = num_episodes_per_candidate
         self._num_candidates_per_generation = num_candidates_per_generation
 
-    def update_target_number(self, target_number):
+    def update_target_number(
+            self,
+            target_number: int
+            ) -> None:
         """Enable displaying the target number and update it."""
         self._displaying_target_number = True
         self._target_number = target_number
 
-    def update_training_status(self, training_status_msg):
+    def update_training_status(
+            self,
+            training_status: TrainingStatus
+            ) -> None:
         """Enable displaying the step reward and update it."""
         self._displaying_step_reward = True
-        self._step_reward = training_status_msg.step_reward
+        self._step_reward = training_status.step_reward
         self._displaying_episode_reward = True
-        self._episode_number = training_status_msg.episode_number
-        self._episode_reward = training_status_msg.episode_reward
-        if training_status_msg.using_population_training:
+        self._episode_number = training_status.episode_number
+        self._episode_reward = training_status.episode_reward
+        if training_status.using_population_training:
             self._displaying_candidate_reward = True
-            self._candidate_number = training_status_msg.candidate_number
-            self._candidate_reward = training_status_msg.candidate_reward
-            self._generation_number = training_status_msg.generation_number
+            self._candidate_number = training_status.candidate_number
+            self._candidate_reward = training_status.candidate_reward
+            self._generation_number = training_status.generation_number
         self._reward_component_labels = (
-            training_status_msg.reward_component_labels
+            training_status.reward_component_labels
         )
-        component_values = training_status_msg.reward_component_values
+        component_values = training_status.reward_component_values
         # Convert to strings with 3 decimal places
         self._reward_component_values = (
             [
@@ -96,10 +106,13 @@ class SceneOverlay():
                 component_values
             ]
         )
-        self._target_reached = training_status_msg.target_reached
-        self._episode_terminated = training_status_msg.episode_terminated
+        self._target_reached = training_status.target_reached
+        self._episode_terminated = training_status.episode_terminated
 
-    def update_spiderbot_pose(self, spiderbot_pose):
+    def update_spiderbot_pose(
+            self,
+            spiderbot_pose: list[float]
+            ) -> None:
         """Enable displaying the Spiderbots' pose information and update it."""
         self._displaying_pose_information = True
         self._spiderbot_pose = spiderbot_pose
@@ -114,7 +127,10 @@ class SceneOverlay():
         self._spiderbot_pose_str = f"[{', '.join(spiderbot_pose_str)}]"
         self._calculate_distance()
 
-    def update_target(self, target):
+    def update_target(
+            self,
+            target: list[float]
+            ) -> None:
         """Enable displaying the targets' information and update it."""
         self._displaying_target_information = True
         self._target = target
@@ -129,7 +145,7 @@ class SceneOverlay():
         self._target_str = f"[{', '.join(target_str)}]"
         self._calculate_distance()
 
-    def _calculate_distance(self):
+    def _calculate_distance(self) -> None:
         """Attempt to calculate the distance to the target."""
         if self._spiderbot_pose is not None and self._target is not None:
             self._displaying_distance_information = True
@@ -153,7 +169,10 @@ class SceneOverlay():
             )
             self._distance_str = f"[{', '.join(distance_str)}]"
 
-    def add_overlays(self, viewer_config):
+    def add_overlays(
+            self,
+            viewer_config: dict[str, bool]
+            ) -> None:
         """Add the viewer settings and training overlays to the viewport."""
         if self._train_parallel:
             keybinds = {

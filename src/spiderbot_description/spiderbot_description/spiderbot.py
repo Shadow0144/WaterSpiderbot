@@ -5,45 +5,46 @@ import os
 from ament_index_python.packages import get_package_share_directory
 
 import mujoco
+from mujoco import MjSpec
 
 
 class Spiderbot:
     """Main description of a Spiderbot robot."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize a Spiderbot."""
         self._visualized = False
         self._load_model()
 
-    def get_texture_path(self):
+    def get_leg_names(self) -> list[str]:
+        """Get the leg names."""
+        return self._leg_names
+
+    def get_segment_lengths_per_leg(self) -> dict[str, list[float]]:
+        """Get the leg segment lengths."""
+        return self._segment_lengths_per_leg
+
+    def get_spec_xml(self) -> str:
+        """Get the spec xml."""
+        return self._spec.to_xml()
+
+    def get_texture_path(self) -> str:
         """Get the path to the texture directory from the share directory."""
         texture_path = os.path.join(self._get_model_path(), 'textures')
         return texture_path
 
-    def get_mesh_path(self):
+    def get_mesh_path(self) -> str:
         """Get the path to the mesh directory from the share directory."""
         mesh_path = os.path.join(self._get_model_path(), 'meshes')
         return mesh_path
 
-    def get_spec_xml(self):
-        """Get the spec xml."""
-        return self._spec.to_xml()
-
-    def get_leg_names(self):
-        """Get the leg names."""
-        return self._leg_names
-
-    def get_segment_lengths_per_leg(self):
-        """Get the leg segment lengths."""
-        return self._segment_lengths_per_leg
-
-    def _get_model_path(self):
+    def _get_model_path(self) -> str:
         """Get the path to the model directory from the share directory."""
         share_dir = get_package_share_directory('spiderbot_description')
         model_path = os.path.join(share_dir, 'models')
         return model_path
 
-    def _get_spiderbot_model_file(self):
+    def _get_spiderbot_model_filepath(self) -> str:
         """Get the file path to the Spiderbot model file."""
         model_filepath = os.path.join(
             self._get_model_path(),
@@ -51,14 +52,14 @@ class Spiderbot:
         )
         return model_filepath
 
-    def _load_model(self):
+    def _load_model(self) -> None:
         """
         Load and finish the model and data.
 
         Loads the Spiderbot partial description from a file
         and adds the legs, completing the model and data.
         """
-        self._spiderbot_xml = self._get_spiderbot_model_file()
+        self._spiderbot_xml = self._get_spiderbot_model_filepath()
 
         self._spec = mujoco.MjSpec.from_file(self._spiderbot_xml)
 
@@ -73,7 +74,11 @@ class Spiderbot:
         self._model = self._spec.compile()
         self._data = mujoco.MjData(self._model)
 
-    def _create_legs(self, spec, use_anatomical_lengths=True):
+    def _create_legs(
+            self,
+            spec: MjSpec,
+            use_anatomical_lengths: bool = True
+            ) -> None:
         """Create the legs of the Spiderbot."""
         self._damping = 0.01
         self._rest_angles = {'coxa': 0.0, 'femur': 0.0, 'tibia': 0.0}
@@ -153,14 +158,14 @@ class Spiderbot:
 
     def _build_leg(
             self,
-            spec,
-            leg_id,
-            base_rgb,
-            coxa_attachment_site,
-            coxa_euler,
-            segment_lengths,
-            is_left_side
-            ):
+            spec: MjSpec,
+            leg_id: str,
+            base_rgb: list[float],
+            coxa_attachment_site: list[float],
+            coxa_euler: list[float],
+            segment_lengths: list[float],
+            is_left_side: bool
+            ) -> None:
         """Build a spider leg."""
         try:
             # Claw target

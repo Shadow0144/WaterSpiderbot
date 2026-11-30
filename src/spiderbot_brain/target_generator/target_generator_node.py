@@ -5,6 +5,7 @@ import random
 from functools import partial
 
 from rclpy.node import Node
+from rclpy.task import Future
 
 from spiderbot_interfaces.msg import LocomotionTarget
 from spiderbot_interfaces.msg import SpiderbotPose
@@ -19,7 +20,7 @@ from std_srvs.srv import Trigger
 class TargetGeneratorNode(Node):
     """A node for generating training targets for a Spiderbot."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize and run a brain."""
         super().__init__('target_generator_node')
 
@@ -130,11 +131,11 @@ class TargetGeneratorNode(Node):
 
         self.get_logger().info('Spiderbot target generator node started')
 
-    def is_running(self):
+    def is_running(self) -> bool:
         """Return if the node is running."""
         return True
 
-    def _create_spiderbot_topics(self):
+    def _create_spiderbot_topics(self) -> None:
         """Create the topics for each spiderbot."""
         self._target_publishers = {}
         self._target_number_publishers = {}
@@ -181,10 +182,14 @@ class TargetGeneratorNode(Node):
                 )
             )
 
-    def _spiderbot_pose_callback(self, topic_prefix, msg):
+    def _spiderbot_pose_callback(
+            self,
+            topic_prefix: str,
+            message: SpiderbotPose
+            ) -> None:
         """Handle the updated Spiderbot pose."""
         # Update the stored position of the Spiderbot
-        pose = msg.body_odometry.pose.pose
+        pose = message.body_odometry.pose.pose
         # Position
         self._spiderbot_body_xs[topic_prefix] = pose.position.x
         self._spiderbot_body_ys[topic_prefix] = pose.position.y
@@ -210,21 +215,25 @@ class TargetGeneratorNode(Node):
 
         # Get the time between the last poses and
         # decide to update the training target if too much time has passed
-        delta_time = self._get_delta_time_from_timestamp(msg)
+        delta_time = self._get_delta_time_from_timestamp(message)
         self._time_left_to_reach_target_s -= delta_time
         if self._time_left_to_reach_target_s <= 0.0:
             self._generate_targets()
 
-    def _training_status_callback(self, topic_prefix, msg):
+    def _training_status_callback(
+            self,
+            topic_prefix: str,
+            message: TrainingStatus
+            ) -> None:
         """Handle updates of the training status."""
         # If it's enabled and a Spiderbot has reached a target,
         # generate new ones
-        if self._create_new_target_on_reaching and msg.target_reached:
+        if self._create_new_target_on_reaching and message.target_reached:
             self._generate_targets()
         # If we are training in series and the episode has terminated,
         # set the number of targets remaining to 0 to trigger a simulation
         # reset when generating the next target
-        if msg.episode_terminated:
+        if message.episode_terminated:
             if self._train_parallel:
                 self._episode_terminated[topic_prefix] = True
                 if all(self._episode_terminated.values()):
@@ -232,7 +241,7 @@ class TargetGeneratorNode(Node):
             else:
                 self._start_new_episode()
 
-    def _start_new_episode(self):
+    def _start_new_episode(self) -> None:
         """Reset the simulation and locomotion nodes and start an episode."""
         self._new_episode = True
         self._waiting_for_simulation_reply = True
@@ -255,7 +264,7 @@ class TargetGeneratorNode(Node):
         for topic_prefix in self._topic_prefixes:
             self._episode_terminated[topic_prefix] = False
 
-    def _generate_targets(self):
+    def _generate_targets(self) -> None:
         """Create a training target near the Spiderbot and publish it."""
         if (
             self._waiting_for_simulation_reply or
@@ -350,7 +359,11 @@ class TargetGeneratorNode(Node):
             self._new_episode = False
             self._time_left_to_reach_target_s = self._time_to_reach_target_s
 
-    def _get_training_configuration_callback(self, request, response):
+    def _get_training_configuration_callback(
+            self,
+            _: GetTrainingConfiguration.Request,
+            response: GetTrainingConfiguration.Response
+            ) -> GetTrainingConfiguration.Response:
         """Provide the training configuration."""
         response.training_mode_enabled = True
         response.num_targets_per_episode = self._num_targets_per_episodes
@@ -359,29 +372,43 @@ class TargetGeneratorNode(Node):
         response.train_parallel = self._train_parallel
         return response
 
-    def _start_training_callback(self, request, response):
+    def _start_training_callback(
+            self,
+            _: Trigger.Request,
+            response: Trigger.Response
+            ) -> Trigger.Response:
         """Enable the training when the locomotion node is up and ready."""
         self._training_started = True
         self._start_new_episode()
         response.success = True
         return response
 
-    def _reset_simulation_callback(self, future):
+    def _reset_simulation_callback(
+            self,
+            _: Future
+            ) -> None:
         """Publish a new training target for the new episode."""
         self._waiting_for_simulation_reply = False
         self._generate_targets()
 
-    def _start_training_episode_callback(self, future):
+    def _start_training_episode_callback(
+            self,
+            _: Future
+            ) -> None:
         """Publish a new training target for the new episode."""
         self._waiting_for_locomotion_reply = False
         self._generate_targets()
 
-    def _set_target(self, topic_prefix, target):
+    def _set_target(
+            self,
+            topic_prefix: str,
+            locomotion_target: LocomotionTarget
+            ) -> None:
         """Publish a new training target."""
         target_message = LocomotionTarget()
-        target_message.target_x = target[0]
-        target_message.target_y = target[1]
-        target_message.target_theta = target[2]
+        target_message.target_x = locomotion_target[0]
+        target_message.target_y = locomotion_target[1]
+        target_message.target_theta = locomotion_target[2]
         self._target_publishers[topic_prefix].publish(target_message)
         target_num = (
             self._num_targets_per_episodes - self._num_targets_remaining
@@ -396,28 +423,33 @@ class TargetGeneratorNode(Node):
                 f'[{topic_prefix}] '
                 f'Setting training target '
                 f'({target_num}/{self._num_targets_per_episodes}): '
-                f'{[f"{item:.6f}" for item in target]}'
+                f'{[f"{item:.6f}" for item in locomotion_target]}'
             )
         else:
             self.get_logger().info(
                 f'Setting training target '
                 f'({target_num}/{self._num_targets_per_episodes}): '
-                f'{[f"{item:.6f}" for item in target]}'
+                f'{[f"{item:.6f}" for item in locomotion_target]}'
             )
 
-    def _get_delta_time_from_timestamp(self, spiderbot_pose_msg):
+    def _get_delta_time_from_timestamp(
+            self,
+            spiderbot_pose_message: SpiderbotPose
+            ) -> float:
         """Get the change in time between messages."""
         if self._last_timestamp < 0.0:
             # Skip the first update to make sure we have an
             # appropriate delta time
-            self._last_timestamp = spiderbot_pose_msg.timestamp
+            self._last_timestamp = spiderbot_pose_message.timestamp
             return 0.0
         else:
-            delta_time = spiderbot_pose_msg.timestamp - self._last_timestamp
-            self._last_timestamp = spiderbot_pose_msg.timestamp
+            delta_time = (
+                spiderbot_pose_message.timestamp - self._last_timestamp
+            )
+            self._last_timestamp = spiderbot_pose_message.timestamp
             return delta_time
 
-    def update(self):
+    def update(self) -> None:
         """Update the node."""
         # The node updates via callbacks triggered by other nodes,
         # so there's nothing to do here

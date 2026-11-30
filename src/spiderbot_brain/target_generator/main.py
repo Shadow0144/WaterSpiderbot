@@ -1,5 +1,6 @@
 """Creates a Target Generator node for a Spiderbot."""
 
+from typing import List
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -7,7 +8,7 @@ from rclpy.executors import ExternalShutdownException
 from .target_generator_node import TargetGeneratorNode
 
 
-def main(args=None):
+def main(args: List[str] | None = None) -> None:
     """Run the Spiderbot brain."""
     rclpy.init(args=args)
     target_generator_node = None

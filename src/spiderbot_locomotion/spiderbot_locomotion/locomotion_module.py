@@ -2,15 +2,24 @@
 
 import time
 
+import numpy as np
+
+from rclpy.node import Node
+
 from spiderbot_common import (
-    construct_target_pose_msg,
+    construct_target_pose,
     convert_spiderbot_description_to_variables
 )
+
+from spiderbot_interfaces.msg import LocomotionTarget
+from spiderbot_interfaces.msg import SpiderbotPose
+from spiderbot_interfaces.srv import GetSpiderbotDescription
 
 from .deep_actor_critic.parallel_policy_trainer import ParallelPolicyTrainer
 from .deep_actor_critic.policy.deep_soft_actor_critics_policy import (
     DeepSoftActorCriticsPolicy
 )
+from .deep_actor_critic.reward_functions.training_status import TrainingStatus
 from .deep_actor_critic.series_policy_trainer import SeriesPolicyTrainer
 
 
@@ -19,14 +28,14 @@ class LocomotionModule():
 
     def __init__(
             self,
-            locomotion_node,
-            spiderbot_description,
-            training_mode_enabled,
-            force_use_pretrained_weights,
-            num_episodes_per_candidate,
-            candidate_topic_prefixes,
-            train_parallel
-            ):
+            locomotion_node: Node,
+            spiderbot_description: GetSpiderbotDescription.Response,
+            training_mode_enabled: bool,
+            force_use_pretrained_weights: bool,
+            num_episodes_per_candidate: int,
+            candidate_topic_prefixes: list[str],
+            train_parallel: bool
+            ) -> None:
         """Initialize the locomotion module."""
         self._locomotion_node = locomotion_node
         self._spiderbot_description = spiderbot_description
@@ -96,13 +105,19 @@ class LocomotionModule():
                 self._policy.get_are_actions_normalized()
             )
 
-    def set_training_mode_enabled(self, training_mode_enabled):
+    def set_training_mode_enabled(
+            self,
+            training_mode_enabled: bool
+            ) -> None:
         """Toggle if training mode is enabled."""
         self._training_mode_enabled = training_mode_enabled
 
-    def _update_delta_time(self, spiderbot_pose_msg):
+    def _update_delta_time(
+            self,
+            spiderbot_pose: SpiderbotPose
+            ) -> None:
         """Get the change in time between messages."""
-        timestamp = spiderbot_pose_msg.timestamp
+        timestamp = spiderbot_pose.timestamp
         if self._last_timestamp < 0.0:
             self._last_timestamp = timestamp
             self._delta_time = 0.0
@@ -110,19 +125,23 @@ class LocomotionModule():
             self._delta_time = timestamp - self._last_timestamp
             self._last_timestamp = timestamp
 
-    def update(self, topic_prefix, spiderbot_pose_msg):
+    def update(
+            self,
+            topic_prefix: str,
+            spiderbot_pose: SpiderbotPose
+            ) -> None:
         """Walk the spiderbot towards its target."""
-        self._update_delta_time(spiderbot_pose_msg)
+        self._update_delta_time(spiderbot_pose)
 
         action_t = None
         if not self._training:
             action_t = self._policy.select_action(
-                spiderbot_pose_msg
+                spiderbot_pose
             )
         else:
             action_t = self.train_step(
                 topic_prefix,
-                spiderbot_pose_msg
+                spiderbot_pose
             )
 
         if action_t is not None:
@@ -131,11 +150,15 @@ class LocomotionModule():
                 action_t
             )
 
-    def train_step(self, topic_prefix, spiderbot_pose_msg):
+    def train_step(
+            self,
+            topic_prefix: str,
+            spiderbot_pose: SpiderbotPose
+            ) -> np.ndarray | None:
         """Perform a single training step."""
         action_t, training_status = self._policy_trainer.train_step(
                 topic_prefix,
-                spiderbot_pose_msg,
+                spiderbot_pose,
                 self._delta_time
         )
 
@@ -179,7 +202,11 @@ class LocomotionModule():
 
         return action_t
 
-    def publish_target_pose(self, topic_prefix, action_t):
+    def publish_target_pose(
+            self,
+            topic_prefix: str,
+            action_t: np.ndarray
+            ) -> None:
         """Publish target action_t for the leg actuators."""
         if action_t is None:
             return
@@ -191,27 +218,35 @@ class LocomotionModule():
             target_action_t_per_leg[leg_name] = (
                 [float(x) for x in action_t[index:(index + num_segments)]]
             )
-        msg = construct_target_pose_msg(
-                    time.time(),
-                    self._are_actions_normalized,
-                    tendon_slide_action,
-                    self._leg_names,
-                    target_action_t_per_leg
-                )
-        self._locomotion_node.publish_target_pose(topic_prefix, msg)
+        message = construct_target_pose(
+            time.time(),
+            self._are_actions_normalized,
+            tendon_slide_action,
+            self._leg_names,
+            target_action_t_per_leg
+            )
+        self._locomotion_node.publish_target_pose(topic_prefix, message)
 
-    def publish_training_status(self, topic_prefix, training_status):
+    def publish_training_status(
+            self,
+            topic_prefix: str,
+            training_status: TrainingStatus
+            ) -> None:
         """Publish information on the training step."""
         self._locomotion_node.publish_training_status(
             topic_prefix,
             training_status
         )
 
-    def set_target(self, topic_prefix, set_target_msg):
+    def set_target(
+            self,
+            topic_prefix: str,
+            locomotion_target: LocomotionTarget
+            ) -> None:
         """Update the target."""
-        target_x = set_target_msg.target_x
-        target_y = set_target_msg.target_y
-        target_theta = set_target_msg.target_theta
+        target_x = locomotion_target.target_x
+        target_y = locomotion_target.target_y
+        target_theta = locomotion_target.target_theta
         target = [
             target_x,
             target_y,
@@ -222,16 +257,16 @@ class LocomotionModule():
         else:
             self._policy.set_target(target)
 
-    def start_training_episode(self):
+    def start_training_episode(self) -> None:
         """Start a new training episode."""
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset the neural network."""
         self._policy_trainer.start_new_training_episode()
         self._is_resetting = False
 
-    def reset_learned_weights(self):
+    def reset_learned_weights(self) -> None:
         """Back up the current weights and start with new random weights."""
         if self._training:
             self._policy_trainer.reset_checkpoints()

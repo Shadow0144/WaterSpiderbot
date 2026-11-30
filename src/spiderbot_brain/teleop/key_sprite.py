@@ -1,6 +1,7 @@
 """Sprite class for drawing keys."""
 
 import pygame
+from pygame import Surface
 
 
 class KeySprite:
@@ -8,12 +9,12 @@ class KeySprite:
 
     def __init__(
             self,
-            key1,
-            key2,
-            screen,
-            x,
-            y
-            ):
+            key1: str,
+            key2: str,
+            screen: Surface,
+            x: float,
+            y: float
+            ) -> None:
         """Initialize the key sprite."""
         self._key1 = key1
         self._key2 = key2
@@ -36,7 +37,10 @@ class KeySprite:
         self._key_text_offset_x = 25
         self._key_text_offset_y = 27
 
-    def draw(self, is_key_down):
+    def draw(
+            self,
+            is_key_down: bool
+            ) -> None:
         """Draw the key sprite."""
         if is_key_down:
             pygame.draw.rect(

@@ -8,7 +8,14 @@ import glfw
 
 import mujoco
 
+from rclpy.impl.rcutils_logger import RcutilsLogger
+
+from spiderbot_interfaces.msg import LocomotionTarget
+from spiderbot_interfaces.msg import SpiderbotPose
+from spiderbot_interfaces.msg import TrainingStatus
+
 from .scene import Scene
+from .simulated_spiderbot import SimulatedSpiderbot
 
 
 class SimulationViewer():
@@ -16,11 +23,11 @@ class SimulationViewer():
 
     def __init__(
             self,
-            logger,
-            topic_prefixes,
-            simulated_spiderbots,
-            train_parallel
-            ):
+            logger: RcutilsLogger,
+            topic_prefixes: list[str],
+            simulated_spiderbots: list[SimulatedSpiderbot],
+            train_parallel: bool
+            ) -> None:
         """Initialize the window and viewer."""
         self._logger = logger
         self._topic_prefixes = topic_prefixes
@@ -85,22 +92,22 @@ class SimulationViewer():
             self._window, self._key_callback
         )
 
-    def destroy(self):
+    def destroy(self) -> None:
         """Destroy the window and terminate glfw."""
         if self._window:
             glfw.destroy_window(self._window)
         glfw.terminate()
 
-    def is_running(self):
+    def is_running(self) -> bool:
         """Return True if the window is not ready to close."""
         return not glfw.window_should_close(self._window)
 
-    def _save_viewer_config(self):
+    def _save_viewer_config(self) -> None:
         """Save the configuration to the JSON config file."""
         with open(self._config_path, 'w') as config_file:
             json.dump(self._viewer_config, config_file)
 
-    def _load_viewer_config(self):
+    def _load_viewer_config(self) -> None:
         """Load the configuration from the JSON config file."""
         self._viewer_config = {
             'translucency': False,
@@ -118,7 +125,12 @@ class SimulationViewer():
         except (json.JSONDecodeError, IOError) as e:
             self._logger.error(f'{e}')
 
-    def _mouse_move_callback(self, window, xpos, ypos):
+    def _mouse_move_callback(
+            self,
+            window: object,
+            xpos: float,
+            ypos: float
+            ) -> None:
         """Handle mouse move actions in the window."""
         mouse_dx = xpos - self._mouse_last_x
         mouse_dy = ypos - self._mouse_last_y
@@ -136,8 +148,10 @@ class SimulationViewer():
         if width <= 0 or height <= 0:
             return
 
-        mod_shift = (glfw.get_key(window, glfw.KEY_LEFT_SHIFT) == glfw.PRESS or
-                     glfw.get_key(window, glfw.KEY_RIGHT_SHIFT) == glfw.PRESS)
+        mod_shift = (
+            glfw.get_key(window, glfw.KEY_LEFT_SHIFT) == glfw.PRESS or
+            glfw.get_key(window, glfw.KEY_RIGHT_SHIFT) == glfw.PRESS
+        )
 
         if self._mouse_button_right_pressed:
             action = (
@@ -156,41 +170,59 @@ class SimulationViewer():
 
         current_scene = self._get_current_scene()
         mujoco.mjv_moveCamera(
-            current_scene.model,
+            current_scene.get_model(),
             int(action),
             mouse_dx / width,
             mouse_dy / height,
-            current_scene.cam
+            current_scene.get_camera()
         )
 
-    def _mouse_button_callback(self, window, button, action, mods):
+    def _mouse_button_callback(
+            self,
+            window: object,
+            button: int,
+            action: int,
+            mods: int
+            ) -> None:
         """Handle mouse button actions in the window."""
-        self._mouse_button_left_pressed = (
-            glfw.get_mouse_button(window, glfw.MOUSE_BUTTON_LEFT)
-            == glfw.PRESS
-        )
-        self._mouse_button_middle_pressed = (
-            glfw.get_mouse_button(window, glfw.MOUSE_BUTTON_MIDDLE)
-            == glfw.PRESS
-        )
-        self._mouse_button_right_pressed = (
-            glfw.get_mouse_button(window, glfw.MOUSE_BUTTON_RIGHT)
-            == glfw.PRESS
-        )
+        if button == glfw.MOUSE_BUTTON_LEFT:
+            self._mouse_button_left_pressed = (
+                action == glfw.PRESS
+            )
+        elif button == glfw.MOUSE_BUTTON_MIDDLE:
+            self._mouse_button_middle_pressed = (
+                action == glfw.PRESS
+            )
+        elif button == glfw.MOUSE_BUTTON_RIGHT:
+            self._mouse_button_right_pressed = (
+                action == glfw.PRESS
+            )
         self._mouse_last_x, self._mouse_last_y = glfw.get_cursor_pos(window)
 
-    def _mouse_scroll_callback(self, window, x_offset, y_offset):
+    def _mouse_scroll_callback(
+            self,
+            window: object,
+            x_offset: float,
+            y_offset: float
+            ) -> None:
         """Handle mouse scroll in the window."""
         current_scene = self._get_current_scene()
         mujoco.mjv_moveCamera(
-            current_scene.model,
+            current_scene.get_model(),
             int(mujoco.mjtMouse.mjMOUSE_ZOOM),
             0,
             -0.05 * y_offset,
-            current_scene.cam
+            current_scene.get_camera()
         )
 
-    def _key_callback(self, window, key, scancode, action, mods):
+    def _key_callback(
+            self,
+            window: object,
+            key: int,
+            scancode: int,
+            action: int,
+            mods: int
+            ) -> None:
         """Handle key events in the window."""
         if action == glfw.PRESS:
             if key == glfw.KEY_LEFT:
@@ -252,16 +284,16 @@ class SimulationViewer():
                 current_scene = self._get_current_scene()
                 current_scene.reset_camera_transforms()
 
-    def _get_current_scene(self):
+    def _get_current_scene(self) -> Scene:
         """Shorthand for getting the current scene."""
         return self._scenes[self._topic_prefixes[self._current_topic_index]]
 
     def set_training_configuration(
             self,
-            num_targets_per_episode,
-            num_episodes_per_candidate,
-            num_candidates_per_generation,
-            ):
+            num_targets_per_episode: int,
+            num_episodes_per_candidate: int,
+            num_candidates_per_generation: int
+            ) -> None:
         """Set the training configuration for the display."""
         for scene in self._scenes.values():
             scene.set_training_configuration(
@@ -270,33 +302,52 @@ class SimulationViewer():
                 num_candidates_per_generation
             )
 
-    def update_target_number(self, topic_prefix, target_number):
+    def update_target_number(
+            self,
+            topic_prefix: str,
+            target_number: int
+            ) -> None:
         """Enable displaying the target number and update it."""
         if topic_prefix in self._scenes.keys():
             self._scenes[topic_prefix].update_target_number(target_number)
 
-    def update_training_status(self, topic_prefix, training_status_msg):
+    def update_training_status(
+            self,
+            topic_prefix: str,
+            training_status: TrainingStatus
+            ) -> None:
         """Enable displaying the step reward and update it."""
         if topic_prefix in self._scenes.keys():
             self._scenes[topic_prefix].update_training_status(
-                training_status_msg
+                training_status
             )
 
-    def update_spiderbot_pose(self, topic_prefix, spiderbot_pose):
+    def update_spiderbot_pose(
+            self,
+            topic_prefix: str,
+            spiderbot_pose: SpiderbotPose
+            ) -> None:
         """Enable displaying the Spiderbots' pose information and update it."""
         if topic_prefix in self._scenes.keys():
             self._scenes[topic_prefix].update_spiderbot_pose(
                 spiderbot_pose
             )
 
-    def update_target(self, topic_prefix, target):
+    def update_target(
+            self,
+            topic_prefix: str,
+            target: LocomotionTarget
+            ) -> None:
         """Enable displaying the targets' information and update it."""
         if topic_prefix in self._scenes.keys():
             self._scenes[topic_prefix].update_target(
                 target
             )
 
-    def update(self, current_timestamp):
+    def update(
+            self,
+            current_timestamp: float
+            ) -> None:
         """Update the render if enough time has elapsed."""
         delta_time = current_timestamp - self._last_render_time
         if delta_time >= self._render_interval:

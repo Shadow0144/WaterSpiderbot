@@ -1,5 +1,6 @@
 """Creates a Vision node for a Spiderbot."""
 
+from typing import List
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -7,7 +8,7 @@ from rclpy.executors import ExternalShutdownException
 from .vision_node import VisionNode
 
 
-def main(args=None):
+def main(args: List[str] | None = None) -> None:
     """Run the Spiderbot vision node."""
     rclpy.init(args=args)
     vision_node = None

@@ -1,12 +1,14 @@
 """Runs a node for locomoting a Spiderbot using hand-crafted angles."""
 
+from typing import List
+
 import rclpy
 from rclpy.executors import ExternalShutdownException
 
 from .locomotion_node import LocomotionNode
 
 
-def main(args=None):
+def main(args: List[str] | None = None) -> None:
     """Run the Spiderbot locomotor."""
     rclpy.init(args=args)
     locomotion_node = None

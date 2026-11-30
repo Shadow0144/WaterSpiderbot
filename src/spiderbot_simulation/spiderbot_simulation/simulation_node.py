@@ -28,7 +28,7 @@ from .simulation_viewer import SimulationViewer
 class SimulationNode(Node):
     """A simulation node for a Spiderbot."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize and run a simulation."""
         super().__init__('simulation_node')
 
@@ -125,30 +125,30 @@ class SimulationNode(Node):
 
         self.get_logger().info('Spiderbot simulation node started')
 
-    def destroy_node(self):
+    def destroy_node(self) -> None:
         """Destroy the window and finish destroying the node."""
         self._viewer.destroy()
-        return super().destroy_node()
+        super().destroy_node()
 
-    def is_running(self):
+    def is_running(self) -> bool:
         """Return if the node is running or if it's ready to shut down."""
         return self._viewer.is_running()
 
-    def _get_world_description(self):
+    def _get_world_description(self) -> GetWorldDescription.Response:
         """Get the spec xml from the description."""
         request = GetWorldDescription.Request()
         future = self._world_description_client.call_async(request)
         rclpy.spin_until_future_complete(self, future)
         return future.result()
 
-    def _get_spiderbot_description(self):
+    def _get_spiderbot_description(self) -> GetSpiderbotDescription.Response:
         """Get the spec xml from the description."""
         request = GetSpiderbotDescription.Request()
         future = self._spiderbot_description_client.call_async(request)
         rclpy.spin_until_future_complete(self, future)
         return future.result()
 
-    def _get_training_configuration(self):
+    def _get_training_configuration(self) -> None:
         """Get the training configuration from the brain."""
         request = GetTrainingConfiguration.Request()
         future = self._get_training_configuration_client.call_async(request)
@@ -168,10 +168,10 @@ class SimulationNode(Node):
             ['']
         )
 
-    def _create_spiderbot_topics(self):
+    def _create_spiderbot_topics(self) -> None:
         """Create the topics for each spiderbot."""
         self._spiderbot_pose_publishers = {}
-        self._set_leg_targets_subscriptions = {}
+        self._leg_targets_subscriptions = {}
         self._spiderbot_target_pose_subscriptions = {}
         self._target_subscriptions = {}
         self._target_number_subscriptions = {}
@@ -185,14 +185,14 @@ class SimulationNode(Node):
                 )
             )
 
-            set_leg_targets_callback_full = (
-                partial(self._set_leg_targets_callback, topic_prefix)
+            leg_targets_callback_full = (
+                partial(self._leg_targets_callback, topic_prefix)
             )
-            self._set_leg_targets_subscriptions[topic_prefix] = (
+            self._leg_targets_subscriptions[topic_prefix] = (
                 self.create_subscription(
                     LegTargets,
-                    f'{topic_prefix}set_leg_targets',
-                    set_leg_targets_callback_full,
+                    f'{topic_prefix}leg_targets',
+                    leg_targets_callback_full,
                     10
                 )
             )
@@ -209,14 +209,14 @@ class SimulationNode(Node):
                 )
             )
 
-            target_callback_full = (
-                partial(self._target_callback, topic_prefix)
+            locomotion_target_callback_full = (
+                partial(self._locomotion_target_callback, topic_prefix)
             )
             self._target_subscriptions[topic_prefix] = (
                 self.create_subscription(
                     LocomotionTarget,
                     f'{topic_prefix}locomotion_target',
-                    target_callback_full,
+                    locomotion_target_callback_full,
                     10
                 )
             )
@@ -245,31 +245,55 @@ class SimulationNode(Node):
                 )
             )
 
-    def _set_leg_targets_callback(self, topic_prefix, msg):
+    def _leg_targets_callback(
+            self,
+            topic_prefix: str,
+            message: LegTargets
+            ) -> None:
         """Move the mocaps to the targets."""
         if topic_prefix in self._simulated_spiderbots.keys():
-            self._simulated_spiderbots[topic_prefix].set_leg_targets(msg)
+            self._simulated_spiderbots[topic_prefix].set_leg_targets(message)
 
-    def _spiderbot_target_pose_callback(self, topic_prefix, msg):
+    def _spiderbot_target_pose_callback(
+            self,
+            topic_prefix: str,
+            message: SpiderbotTargetPose
+            ) -> None:
         """Update the targets for the actuators."""
         if topic_prefix in self._simulated_spiderbots.keys():
-            self._simulated_spiderbots[topic_prefix].set_target_pose(msg)
+            self._simulated_spiderbots[topic_prefix].set_target_pose(message)
 
-    def _target_callback(self, topic_prefix, msg):
+    def _locomotion_target_callback(
+            self,
+            topic_prefix: str,
+            message: LocomotionTarget
+            ) -> None:
         """Move the target to the location and make it visible."""
         if topic_prefix in self._simulated_spiderbots.keys():
-            self._simulated_spiderbots[topic_prefix].set_target(msg)
-            self._viewer.update_target(topic_prefix, msg)
+            self._simulated_spiderbots[topic_prefix].set_target(message)
+            self._viewer.update_target(topic_prefix, message)
 
-    def _target_number_callback(self, topic_prefix, msg):
+    def _target_number_callback(
+            self,
+            topic_prefix: str,
+            message: Int32
+            ) -> None:
         """Update the viewer with the current target number."""
-        self._viewer.update_target_number(topic_prefix, msg.data)
+        self._viewer.update_target_number(topic_prefix, message.data)
 
-    def _training_status_callback(self, topic_prefix, msg):
+    def _training_status_callback(
+            self,
+            topic_prefix: str,
+            message: TrainingStatus
+            ) -> None:
         """Enable displaying and update the information on the training."""
-        self._viewer.update_training_status(topic_prefix, msg)
+        self._viewer.update_training_status(topic_prefix, message)
 
-    def _reset_simulation_callback(self, request, response):
+    def _reset_simulation_callback(
+            self,
+            _: Trigger.Request,
+            response: Trigger.Response
+            ) -> Trigger.Response:
         """Reset simulation."""
         for spiderbot in self._simulated_spiderbots.values():
             spiderbot.reset()
@@ -277,7 +301,7 @@ class SimulationNode(Node):
         response.success = True
         return response
 
-    def _publish_poses(self):
+    def _publish_poses(self) -> None:
         """Publish the current pose."""
         for topic_prefix in self._topic_prefixes:
             if (
@@ -295,7 +319,7 @@ class SimulationNode(Node):
                     topic_prefix, spiderbot_pose_msg
                 )
 
-    def update(self):
+    def update(self) -> None:
         """Step the physics, publish the pose, and update the render."""
         if not self._viewer.is_running():
             return

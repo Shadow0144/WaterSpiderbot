@@ -4,6 +4,12 @@ import copy
 import random
 from collections import deque
 
+import numpy as np
+
+from rclpy.impl.rcutils_logger import RcutilsLogger
+
+from spiderbot_interfaces.msg import SpiderbotPose
+
 import torch
 from torch import nn
 
@@ -24,10 +30,10 @@ class DeepSoftActorCriticsPolicy():
 
     def __init__(
             self,
-            logger,
-            model_weights_filename,
-            force_use_pretrained_weights
-            ):
+            logger: RcutilsLogger,
+            model_weights_filename: str,
+            force_use_pretrained_weights: bool
+            ) -> None:
         """Initialize the locomotion neural network."""
         self._logger = logger
         self._model_weights_filename = model_weights_filename
@@ -81,7 +87,7 @@ class DeepSoftActorCriticsPolicy():
         # Polyak soft update factor
         self._tau = 0.005
 
-    def _determine_layer_sizes(self):
+    def _determine_layer_sizes(self) -> None:
         """Set all the layer sizes."""
         # Inputs:
         #  dist_x, dist_y,
@@ -128,7 +134,7 @@ class DeepSoftActorCriticsPolicy():
         self._num_critic_hiddens = 256
         self._num_critic_outputs = 1
 
-    def _create_actor(self):
+    def _create_actor(self) -> None:
         """Create the Actor and its optimizer."""
         self._actor = DeepActor(
             self._num_actor_inputs_k,  # k frames per state
@@ -140,7 +146,7 @@ class DeepSoftActorCriticsPolicy():
             lr=1e-4)
         self._actor.eval()
 
-    def _create_critics(self):
+    def _create_critics(self) -> None:
         """Create the Critic(s), Target Critic(s), and their optimizer(s)."""
         self._critics = [
             DeepCritic(
@@ -169,16 +175,16 @@ class DeepSoftActorCriticsPolicy():
                 lr=1e-4)
         ]
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset the state."""
         self._target = None
         self._reward_function.set_target(None)
 
-    def get_are_actions_normalized(self):
+    def get_are_actions_normalized(self) -> bool:
         """Return if the poses are normalized or already scaled."""
         return self._are_actions_normalized
 
-    def _reset_frame_queue(self):
+    def _reset_frame_queue(self) -> None:
         """Zero out all the observed frames in the buffer."""
         self._current_training_observation = None
         self._frames.clear()
@@ -190,28 +196,34 @@ class DeepSoftActorCriticsPolicy():
         for _ in range(self._num_frames_k):
             self._frames.append(empty_observation)
 
-    def start_new_training_episode(self):
+    def start_new_training_episode(self) -> None:
         """Reset the internal state variables for the episode."""
         self._current_training_observation = None
         self._reset_frame_queue()
         self._reward_function.start_new_training_episode()
 
-    def _construct_state(self, spiderbot_pose_msg):
+    def _construct_state(
+            self,
+            spiderbot_pose: SpiderbotPose
+            ) -> torch.Tensor:
         """Construct a state vector from the latest observation."""
         frame_t = construct_input_vector(
                 self._target,
-                spiderbot_pose_msg,
+                spiderbot_pose,
                 self._device
         )
         self._frames.append(frame_t)
         state_t = torch.cat(list(self._frames), dim=-1)
         return state_t
 
-    def get_model_weights_file_exists(self):
+    def get_model_weights_file_exists(self) -> bool:
         """Return if the model weights file exists."""
         return self._model_weights_file_manager.get_model_weights_exists()
 
-    def save_model_weights(self, filename_override=None):
+    def save_model_weights(
+            self,
+            filename_override: str | None = None
+            ) -> None:
         """Save the learned weights to a file."""
         filename = (
             filename_override
@@ -231,7 +243,10 @@ class DeepSoftActorCriticsPolicy():
         except RuntimeError as e:
             self._logger.warning(f'Failed to save weights: {e}')
 
-    def load_model_weights(self, filename_override=None):
+    def load_model_weights(
+            self,
+            filename_override: str | None = None
+            ) -> None:
         """Load the learned weights from a file."""
         try:
             # If the force flag is set or there are no trained model weights,
@@ -277,7 +292,7 @@ class DeepSoftActorCriticsPolicy():
         except RuntimeError as e:
             self._logger.warning(f'Failed to load weights: {e}')
 
-    def delete_saved_weights(self):
+    def delete_saved_weights(self) -> None:
         """Delete the saved weights file."""
         if self._model_weights_file_manager.get_model_weights_exists():
             self._model_weights_file_manager.delete_model_weights()
@@ -285,7 +300,7 @@ class DeepSoftActorCriticsPolicy():
                 f'Deleted weights: {self._model_weights_filename}'
             )
 
-    def reset_learned_weights(self):
+    def reset_learned_weights(self) -> None:
         """Backup the current weights and start with new random weights."""
         self._model_weights_file_manager.reset_model_weights()
         # Create new actors and critics and optimizers with random weights
@@ -293,17 +308,24 @@ class DeepSoftActorCriticsPolicy():
         self._create_critics()
         self.start_new_training_episode()
 
-    def set_target(self, target):
+    def set_target(
+            self,
+            target: list[float]
+            ) -> None:
         """Update the target."""
         self._target = target
         self._reward_function.set_target(self._target)
 
-    def select_action(self, spiderbot_pose_msg, deterministic=False):
+    def select_action(
+            self,
+            spiderbot_pose: SpiderbotPose,
+            deterministic: bool = False
+            ) -> np.ndarray | None:
         """Select the next action."""
         if self._target is None:
             return None  # Exit early if there is no target
 
-        state_t = self._construct_state(spiderbot_pose_msg)
+        state_t = self._construct_state(spiderbot_pose)
 
         if deterministic:
             action_t_np = self._select_action_deterministic(state_t)
@@ -312,7 +334,10 @@ class DeepSoftActorCriticsPolicy():
 
         return action_t_np
 
-    def _select_action_deterministic(self, state_t):
+    def _select_action_deterministic(
+            self,
+            state_t: torch.Tensor
+            ) -> np.ndarray:
         """Select an action deterministically."""
         action_t_np = None
         with torch.no_grad():
@@ -322,7 +347,14 @@ class DeepSoftActorCriticsPolicy():
             action_t_np = bounded_action_t.squeeze(0).cpu().numpy()
         return action_t_np
 
-    def _select_action_stochastic(self, state_t):
+    def _select_action_stochastic(
+            self,
+            state_t: torch.Tensor
+            ) -> tuple[
+                np.ndarray,
+                torch.Tensor,
+                torch.Tensor
+            ]:
         """Select an action stochastically."""
         action_distribution_t = self._actor(state_t)
         action_t = action_distribution_t.sample()
@@ -339,9 +371,14 @@ class DeepSoftActorCriticsPolicy():
             log_probability_t
         )
 
-    def train_step(self,
-                   spiderbot_pose,
-                   delta_time):
+    def train_step(
+            self,
+            spiderbot_pose: SpiderbotPose,
+            delta_time: float
+            ) -> tuple[
+                np.ndarray | None,
+                TrainingStatus | None
+            ]:
         """Perform a single step of training."""
         training_status = TrainingStatus(
             step_reward=0.0,
@@ -395,7 +432,7 @@ class DeepSoftActorCriticsPolicy():
 
         return action_t_np, training_status
 
-    def _train_actor_critic_step(self):
+    def _train_actor_critic_step(self) -> None:
         """Perform a batch of Soft Actor-Critic updates."""
         self._actor.train()
         for critic in self._critics:

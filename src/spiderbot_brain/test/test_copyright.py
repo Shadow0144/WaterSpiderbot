@@ -24,7 +24,7 @@ import pytest
                          'placed in the generated source file.')
 @pytest.mark.copyright
 @pytest.mark.linter
-def test_copyright():
+def test_copyright() -> None:
     """Test copyright."""
     rc = main(argv=['.', 'test'])
     assert rc == 0, 'Found errors'
