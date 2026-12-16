@@ -16,9 +16,7 @@ from spiderbot_interfaces.msg import SpiderbotPose
 from spiderbot_interfaces.srv import GetSpiderbotDescription
 
 from .deep_actor_critic.parallel_policy_trainer import ParallelPolicyTrainer
-from .deep_actor_critic.policy.deep_soft_actor_critics_policy import (
-    DeepSoftActorCriticsPolicy
-)
+from .deep_actor_critic.policy.locomotion_policy import LocomotionPolicy
 from .deep_actor_critic.reward_functions.training_status import TrainingStatus
 from .deep_actor_critic.series_policy_trainer import SeriesPolicyTrainer
 
@@ -95,7 +93,7 @@ class LocomotionModule():
                     self._policy_trainer.get_are_actions_normalized()
             )
         else:
-            self._policy = DeepSoftActorCriticsPolicy(
+            self._policy = LocomotionPolicy(
                 self._logger,
                 'model_weights.pt',
                 self._force_use_pretrained_weights

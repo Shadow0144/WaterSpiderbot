@@ -6,7 +6,7 @@ from rclpy.impl.rcutils_logger import RcutilsLogger
 
 from spiderbot_interfaces.msg import SpiderbotPose
 
-from .deep_soft_actor_critics_policy import DeepSoftActorCriticsPolicy
+from .locomotion_policy import LocomotionPolicy
 from ..reward_functions.training_status import TrainingStatus
 
 
@@ -26,7 +26,7 @@ class Candidate:
         self._topic_prefix = topic_prefix
         self._filename = filename
         self._candidate_reward = candidate_reward
-        self._policy = DeepSoftActorCriticsPolicy(
+        self._policy = LocomotionPolicy(
             self._logger,
             self._filename,
             False

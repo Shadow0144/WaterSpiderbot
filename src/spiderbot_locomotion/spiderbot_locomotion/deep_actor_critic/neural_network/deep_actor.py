@@ -1,70 +1,154 @@
-"""Locomotion Actor using a Deep Neural Network."""
+"""Locomotion Actor and optimizer."""
+
+from typing import Iterator
 
 import torch
+from torch import Tensor
 from torch import nn
-from torch.distributions import Normal
+from torch.nn import Module
+from torch.nn import Parameter
+from torch.optim import Adam
+from torch.optim import Optimizer
+
+from .actor_network import ActorNetwork
 
 
-class DeepActor(nn.Module):
-    """Locomotion Actor using a Deep Neural Network."""
+class DeepActor():
+    """Locomotion Actor and optimizer."""
 
     def __init__(
             self,
             num_inputs: int,
             num_feature_hiddens: int,
-            num_outputs: int
+            num_outputs: int,
+            device: str
             ) -> None:
-        """Initialize the Actor."""
-        super().__init__()
-
+        """Initialize the Actor, optimizer, etc."""
         self._num_inputs = num_inputs
         self._num_feature_hiddens = num_feature_hiddens
         self._num_outputs = num_outputs
+        self._device = device
 
-        self._feature_extractor = nn.Sequential(
-            nn.Linear(
-                self._num_inputs,
-                self._num_feature_hiddens
-            ),
-            nn.SELU(),
-            nn.Linear(
-                self._num_feature_hiddens,
-                self._num_feature_hiddens
-            ),
-            nn.Sigmoid(),
-            nn.Linear(
-                self._num_feature_hiddens,
-                self._num_feature_hiddens
-            ),
-            nn.SELU()
-        )
-
-        self._actor_mean = nn.Linear(
+        self._actor = ActorNetwork(
+            self._num_inputs,
             self._num_feature_hiddens,
             self._num_outputs
-        )
-        self._actor_log_std = nn.Parameter(torch.zeros(self._num_outputs))
+        ).to(self._device)
+        self._actor_optimizer = Adam(
+            self._actor.parameters(),
+            lr=1e-4)
+        self._actor.eval()
 
-    def forward(self, state_t: torch.Tensor) -> torch.Tensor:
+        # Entropy temperature scaling
+        self._alpha = 0.2
+
+        # Noise term to prevent log of zero in the Jacobian correction
+        self._epsilon = 1e-6
+
+    def get_actor(self) -> Module:
+        """Return the actor network."""
+        return self._actor
+
+    def get_actor_optimizer(self) -> Optimizer:
+        """Return the actor optimizer."""
+        return self._actor_optimizer
+
+    def parameters(self) -> Iterator[Parameter]:
+        """Return the neural network's parameters."""
+        return self._actor.parameters()
+
+    def named_parameters(self) -> Iterator[tuple[str, Parameter]]:
+        """Return the neural network's named parameters."""
+        return self._actor.named_parameters()
+
+    def forward(self, state_t: Tensor) -> Tensor:
         """Forward pass."""
-        # Get the features of the current state
-        features_t = self._feature_extractor(state_t)
-
-        # Get a distribution of possible actions (actuator angles) to take
-        mean_t = self._actor_mean(features_t)
-        log_std_t = torch.clamp(self._actor_log_std, min=-20, max=2)
-        std_t = torch.exp(log_std_t)
-
-        if torch.isnan(mean_t).any() or torch.isinf(mean_t).any():
-            raise ValueError(
-                f'NaN/Inf detected in DeepActor forward pass mean_t: {mean_t}'
-            )
-
-        if torch.isnan(std_t).any() or torch.isinf(std_t).any():
-            raise ValueError(
-                f'NaN/Inf detected in DeepActor forward pass std_t: {std_t}'
-            )
-
-        action_distribution_t = Normal(mean_t, std_t)
-
+        action_distribution_t = self._actor(state_t)
         return action_distribution_t
+
+    def bounded_forward(
+            self,
+            state_t: Tensor,
+            no_grad: bool = False
+            ) -> tuple[
+                Tensor,
+                Tensor,
+                Tensor | None
+            ]:
+        """Bounded forward pass."""
+        if no_grad:
+            with torch.no_grad():
+                action_distribution_t = self._actor.forward(state_t)
+        else:
+            action_distribution_t = self._actor.forward(state_t)
+
+        action_t = action_distribution_t.sample()
+        bounded_action_t = torch.tanh(action_t)
+        bounded_action_t_np = bounded_action_t.squeeze(0).detach().cpu().numpy()
+
+        if no_grad:
+            log_probability_t = None
+        else:
+            log_probability_t = action_distribution_t.log_prob(
+                action_t
+            ).sum(dim=-1)
+
+        return (
+            bounded_action_t_np,
+            action_t,
+            log_probability_t
+        )
+
+    def evaluate(self) -> None:
+        """Set the neural network to evaluation mode."""
+        self._actor.eval()
+
+    def train(self, mode: bool = False) -> None:
+        """Set the neural network to training mode."""
+        self._actor.train(mode)
+
+    def get_bounded_actions_and_probabilities(
+            self,
+            states_t: Tensor
+            ) -> tuple[Tensor, Tensor]:
+        """Get adjusted forward pass tensors for training."""
+        pi_action_distributions_t = self._actor.forward(states_t)
+        pi_actions_t = pi_action_distributions_t.rsample()
+        bounded_pi_actions_t = torch.tanh(pi_actions_t)
+        jacobian_correction_t = torch.log(
+            torch.clamp(1.0 - bounded_pi_actions_t.pow(2), self._epsilon)
+        )
+        corrected_pi_action_distributions_t = (
+            pi_action_distributions_t.log_prob(
+                pi_actions_t
+            ) - jacobian_correction_t
+        )
+        pi_log_probabilities_t = (
+            corrected_pi_action_distributions_t.sum(dim=-1, keepdim=True)
+        )
+
+        return (bounded_pi_actions_t, pi_log_probabilities_t)
+
+    def calculate_losses_and_step(
+            self,
+            pi_log_probabilities_t: Tensor,
+            critic_values_t_min: Tensor
+            ) -> None:
+        """Calculate the loss and optimize the network by one batch step."""
+        actor_losses = (
+            self._alpha * pi_log_probabilities_t - critic_values_t_min
+        ).mean()
+        self._actor_optimizer.zero_grad()
+        actor_losses.backward()
+
+        for name, parameter in self._actor.named_parameters():
+            if parameter.grad is not None and (
+                torch.isnan(parameter.grad).any() or
+                torch.isinf(parameter.grad).any()
+            ):
+                raise ValueError(
+                    f'NaN/Inf detected in DeepActor backward pass: {name}'
+                )
+
+        nn.utils.clip_grad_norm_(self._actor.parameters(), max_norm=1.0)
+        self._actor_optimizer.step()

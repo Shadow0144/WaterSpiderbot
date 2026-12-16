@@ -11,7 +11,7 @@ from spiderbot_interfaces.msg import SpiderbotPose
 
 from .file_managers.checkpoint_file_manager import CheckpointFileManager
 from .policy.candidate import Candidate
-from .policy.deep_soft_actor_critics_policy import DeepSoftActorCriticsPolicy
+from .policy.locomotion_policy import LocomotionPolicy
 from .reward_functions.training_status import TrainingStatus
 
 
@@ -155,7 +155,7 @@ class AbstractPolicyTrainer(ABC):
     def get_policy(
             self,
             topic_prefix: str
-            ) -> DeepSoftActorCriticsPolicy:
+            ) -> LocomotionPolicy:
         """Get the current policy."""
         return self._get_candidate(topic_prefix).policy
 

@@ -1,7 +1,9 @@
 """Spiderbot locomotion policies."""
 
-from .deep_soft_actor_critics_policy import DeepSoftActorCriticsPolicy
+from .candidate import Candidate
+from .locomotion_policy import LocomotionPolicy
 
 __all__ = [
-    'DeepSoftActorCriticsPolicy',
+    'Candidate',
+    'LocomotionPolicy',
 ]
