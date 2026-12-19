@@ -2,9 +2,12 @@
 
 from typing import Iterator
 
+import numpy as np
+
 import torch
 from torch import Tensor
 from torch import nn
+from torch.distributions import Normal
 from torch.nn import Module
 from torch.nn import Parameter
 from torch.optim import Adam
@@ -39,9 +42,6 @@ class DeepActor():
             lr=1e-4)
         self._actor.eval()
 
-        # Entropy temperature scaling
-        self._alpha = 0.2
-
         # Noise term to prevent log of zero in the Jacobian correction
         self._epsilon = 1e-6
 
@@ -61,7 +61,7 @@ class DeepActor():
         """Return the neural network's named parameters."""
         return self._actor.named_parameters()
 
-    def forward(self, state_t: Tensor) -> Tensor:
+    def forward(self, state_t: Tensor) -> Normal:
         """Forward pass."""
         action_distribution_t = self._actor(state_t)
         return action_distribution_t
@@ -69,9 +69,10 @@ class DeepActor():
     def bounded_forward(
             self,
             state_t: Tensor,
+            deterministic: bool = False,
             no_grad: bool = False
             ) -> tuple[
-                Tensor,
+                np.ndarray,
                 Tensor,
                 Tensor | None
             ]:
@@ -82,20 +83,29 @@ class DeepActor():
         else:
             action_distribution_t = self._actor.forward(state_t)
 
-        action_t = action_distribution_t.sample()
+        if deterministic:
+            action_t = action_distribution_t.mean
+        else:
+            action_t = action_distribution_t.sample()
         bounded_action_t = torch.tanh(action_t)
-        bounded_action_t_np = bounded_action_t.squeeze(0).detach().cpu().numpy()
+        bounded_action_t_np = (
+            bounded_action_t.squeeze(0).detach().cpu().numpy()
+        )
 
-        if no_grad:
+        if deterministic:
             log_probability_t = None
         else:
-            log_probability_t = action_distribution_t.log_prob(
-                action_t
-            ).sum(dim=-1)
+            jacobian_correction_t = torch.log(
+                torch.clamp(1.0 - bounded_action_t.pow(2), min=self._epsilon)
+            )
+            log_probability_t = (
+                action_distribution_t.log_prob(action_t) -
+                jacobian_correction_t
+            ).sum(dim=-1, keepdim=True)
 
         return (
             bounded_action_t_np,
-            action_t,
+            bounded_action_t,
             log_probability_t
         )
 
@@ -103,7 +113,7 @@ class DeepActor():
         """Set the neural network to evaluation mode."""
         self._actor.eval()
 
-    def train(self, mode: bool = False) -> None:
+    def train(self, mode: bool = True) -> None:
         """Set the neural network to training mode."""
         self._actor.train(mode)
 
@@ -131,12 +141,13 @@ class DeepActor():
 
     def calculate_losses_and_step(
             self,
+            alpha: float,
             pi_log_probabilities_t: Tensor,
             critic_values_t_min: Tensor
             ) -> None:
         """Calculate the loss and optimize the network by one batch step."""
         actor_losses = (
-            self._alpha * pi_log_probabilities_t - critic_values_t_min
+            alpha * pi_log_probabilities_t - critic_values_t_min
         ).mean()
         self._actor_optimizer.zero_grad()
         actor_losses.backward()

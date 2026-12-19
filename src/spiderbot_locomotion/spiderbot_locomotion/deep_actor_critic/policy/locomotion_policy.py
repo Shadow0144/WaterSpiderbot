@@ -28,7 +28,7 @@ class LocomotionPolicy():
 
     def __init__(
             self,
-            logger: RcutilsLogger,
+            logger: RcutilsLogger | None,
             model_weights_filename: str,
             force_use_pretrained_weights: bool
             ) -> None:
@@ -52,10 +52,10 @@ class LocomotionPolicy():
         )
 
         use_canonical_pose = True
-        if not use_canonical_pose:
-            self._reward_function = ComplexRewardFunction(self._logger)
-        else:
+        if use_canonical_pose:
             self._reward_function = CanonicalPoseRewardFunction(self._logger)
+        else:
+            self._reward_function = ComplexRewardFunction(self._logger)
 
         # Target information
         self._target = None
@@ -91,7 +91,7 @@ class LocomotionPolicy():
         # for each leg: # 8
         #  leg_q1, leg_q2, leg_q3, leg_q4
 
-        self._num_frames_k = 100  # Number of frames in each state
+        self._num_frames_k = 16  # Number of frames in each state
 
         self._num_actor_inputs = (
             2 +
@@ -201,16 +201,19 @@ class LocomotionPolicy():
             if filename_override else
             self._model_weights_filename
         )
-        self._logger.info(f'Saving weights: {filename}')
+        if self._logger is not None:
+            self._logger.info(f'Saving weights: {filename}')
         try:
             self._model_weights_file_manager.save_model_weights(
                 self._actor,
                 self._critics,
                 filename_override
             )
-            self._logger.info(f'Saved weights: {filename}')
+            if self._logger is not None:
+                self._logger.info(f'Saved weights: {filename}')
         except RuntimeError as e:
-            self._logger.warning(f'Failed to save weights: {e}')
+            if self._logger is not None:
+                self._logger.warning(f'Failed to save weights: {e}')
 
     def load_model_weights(
             self,
@@ -231,7 +234,8 @@ class LocomotionPolicy():
             # otherwise, load the filename override weights
             # or the training weights
             if load_pretrained and filename_override is None:
-                self._logger.info('Loading pretrained weights')
+                if self._logger is not None:
+                    self._logger.info('Loading pretrained weights')
                 self._model_weights_file_manager.load_pretrained_model_weights(
                     self._actor,
                     self._critics,
@@ -243,27 +247,29 @@ class LocomotionPolicy():
                     if filename_override else
                     self._model_weights_filename
                 )
-                self._logger.info(f'Loading weights: {filename}')
+                if self._logger is not None:
+                    self._logger.info(f'Loading weights: {filename}')
                 self._model_weights_file_manager.load_model_weights(
                     self._actor,
                     self._critics,
                     self._device,
                     filename_override
                 )
-                self._logger.info(
-                    f'Loaded weights: {filename}'
-                )
+                if self._logger is not None:
+                    self._logger.info(f'Loaded weights: {filename}')
                 self.start_new_training_episode()
         except RuntimeError as e:
-            self._logger.warning(f'Failed to load weights: {e}')
+            if self._logger is not None:
+                self._logger.warning(f'Failed to load weights: {e}')
 
     def delete_saved_weights(self) -> None:
         """Delete the saved weights file."""
         if self._model_weights_file_manager.get_model_weights_exists():
             self._model_weights_file_manager.delete_model_weights()
-            self._logger.info(
-                f'Deleted weights: {self._model_weights_filename}'
-            )
+            if self._logger is not None:
+                self._logger.info(
+                    f'Deleted weights: {self._model_weights_filename}'
+                )
 
     def reset_learned_weights(self) -> None:
         """Backup the current weights and start with new random weights."""
@@ -304,7 +310,9 @@ class LocomotionPolicy():
             state_t: torch.Tensor
             ) -> np.ndarray:
         """Select an action deterministically."""
-        bounded_action_t_np, _, _ = self._actor.bounded_forward(state_t, True)
+        bounded_action_t_np, _, _ = self._actor.bounded_forward(
+            state_t, True, True
+        )
         return bounded_action_t_np
 
     def _select_action_stochastic(
@@ -316,7 +324,9 @@ class LocomotionPolicy():
                 torch.Tensor
             ]:
         """Select an action stochastically."""
-        return self._actor.bounded_forward(state_t)
+        return self._actor.bounded_forward(
+            state_t, False, False
+        )
 
     def train_step(
             self,

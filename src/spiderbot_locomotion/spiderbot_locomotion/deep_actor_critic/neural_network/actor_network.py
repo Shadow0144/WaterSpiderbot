@@ -31,7 +31,7 @@ class ActorNetwork(nn.Module):
                 self._num_feature_hiddens,
                 self._num_feature_hiddens
             ),
-            nn.Sigmoid(),
+            nn.SELU(),
             nn.Linear(
                 self._num_feature_hiddens,
                 self._num_feature_hiddens
@@ -45,7 +45,7 @@ class ActorNetwork(nn.Module):
         )
         self._actor_log_std = nn.Parameter(torch.zeros(self._num_outputs))
 
-    def forward(self, state_t: torch.Tensor) -> torch.Tensor:
+    def forward(self, state_t: torch.Tensor) -> Normal:
         """Forward pass."""
         # Get the features of the current state
         features_t = self._feature_extractor(state_t)

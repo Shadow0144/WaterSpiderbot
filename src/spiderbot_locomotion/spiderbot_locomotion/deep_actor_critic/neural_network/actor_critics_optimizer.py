@@ -8,6 +8,7 @@ from torch import Tensor
 
 from .deep_actor import DeepActor
 from .deep_critic import DeepCritic
+from ..policy.training_observation import TrainingObservation
 
 
 class ActorCriticsOptimizer():
@@ -26,9 +27,9 @@ class ActorCriticsOptimizer():
         # Reward horizon scaling
         self._gamma = 0.99
 
-    def construct_tensors(
+    def _construct_tensors(
             self,
-            training_observations: deque,
+            training_observations: deque[TrainingObservation],
             device: str
             ) -> tuple[
                 Tensor,
@@ -74,14 +75,46 @@ class ActorCriticsOptimizer():
             trainings_done
         )
 
+    def _get_minimum_critic_value(
+            self,
+            critics: list[DeepCritic],
+            use_target_critics: bool,
+            states: Tensor,
+            actions: Tensor
+            ) -> Tensor:
+        """Get the minimum critic value from a set of Critics."""
+        # There must be at least one Critic
+        if use_target_critics:
+            critic_values_min = critics[0].get_target_critic().forward(
+                        states, actions
+                    )
+        else:
+            critic_values_min = critics[0].get_critic().forward(
+                states, actions
+            )
+        for critic in critics[1:]:
+            if use_target_critics:
+                critic_value = critic.get_target_critic().forward(
+                    states, actions
+                )
+            else:
+                critic_value = critic.get_critic().forward(
+                    states, actions
+                )
+            critic_values_min = torch.min(critic_values_min, critic_value)
+        return critic_values_min
+
     def train_step(
             self,
             actor: DeepActor,
             critics: list[DeepCritic],
-            training_observations: deque,
+            training_observations: deque[TrainingObservation],
             device: str
             ) -> None:
         """Perform one batched training update on the Actor and Critics."""
+        if not critics:
+            return  # Return early if there is not at least one Critic
+
         actor.train()
         for critic in critics:
             critic.train()
@@ -92,7 +125,7 @@ class ActorCriticsOptimizer():
             states_tp1,
             rewards_t,
             trainings_done
-        ) = self.construct_tensors(training_observations, device)
+        ) = self._construct_tensors(training_observations, device)
 
         # Compute Bellman Target (t+1)
 
@@ -103,20 +136,10 @@ class ActorCriticsOptimizer():
                 actor.get_bounded_actions_and_probabilities(states_tp1)
             )
 
-            # Get the minimum
-            critic_values_tp1_min = None
-            for critic in critics:
-                critic_values_tp1 = critic.get_target_critic().forward(
-                    states_tp1, bounded_pi_actions_tp1
-                )
-                if critic_values_tp1_min is None:
-                    critic_values_tp1_min = critic_values_tp1
-                else:
-                    critic_values_tp1_min = (
-                        torch.min(
-                            critic_values_tp1_min, critic_values_tp1
-                        )
-                    )
+            # Get the minimum critic value for time = t + 1
+            critic_values_tp1_min = self._get_minimum_critic_value(
+                critics, True, states_tp1, bounded_pi_actions_tp1
+            )
 
             # Add the adjustments
             critic_values_tp1_min -= self._alpha * log_probabilities_tp1
@@ -138,17 +161,13 @@ class ActorCriticsOptimizer():
             actor.get_bounded_actions_and_probabilities(states_t)
         )
 
-        critic_values_t_min = None
-        for critic in critics:
-            pi_critic_values_t = critic.forward(states_t, bounded_pi_actions_t)
-            if critic_values_t_min is None:
-                critic_values_t_min = pi_critic_values_t
-            else:
-                critic_values_t_min = (
-                    torch.min(critic_values_t_min, pi_critic_values_t)
-                )
+        # Get the minimum critic value for time = t
+        critic_values_t_min = self._get_minimum_critic_value(
+            critics, False, states_t, bounded_pi_actions_t
+        )
 
         actor.calculate_losses_and_step(
+            self._alpha,
             pi_log_probabilities_t,
             critic_values_t_min
         )

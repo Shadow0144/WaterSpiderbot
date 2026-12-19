@@ -120,7 +120,7 @@ class Candidate:
             spiderbot_pose: SpiderbotPose,
             delta_time: float
             ) -> tuple[
-                np.ndarray[float] | None,
+                np.ndarray | None,
                 TrainingStatus | None
             ]:
         """Perform a single training step."""

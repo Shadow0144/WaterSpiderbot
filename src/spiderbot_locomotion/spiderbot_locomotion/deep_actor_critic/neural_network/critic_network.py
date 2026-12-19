@@ -25,7 +25,7 @@ class CriticNetwork(nn.Module):
                 self._num_inputs,
                 self._num_hiddens
             ),
-            nn.ReLU(),
+            nn.SELU(),
             nn.Linear(
                 self._num_hiddens,
                 self._num_hiddens

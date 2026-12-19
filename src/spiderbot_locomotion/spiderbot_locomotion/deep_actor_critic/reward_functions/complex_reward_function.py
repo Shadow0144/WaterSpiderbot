@@ -14,7 +14,7 @@ class ComplexRewardFunction():
 
     def __init__(
             self,
-            logger: RcutilsLogger
+            logger: RcutilsLogger | None
             ):
         """Initialize the reward calculator."""
         self._logger = logger

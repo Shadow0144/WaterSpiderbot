@@ -23,7 +23,7 @@ class DeepCritic():
             num_hiddens: int,
             num_outputs: int,
             device: str
-            ):
+            ) -> None:
         """Initialize the networks, optimizer, etc."""
         super().__init__()
 
@@ -48,9 +48,6 @@ class DeepCritic():
 
         self._loss_function = nn.MSELoss()
 
-        # Entropy temperature scaling
-        self._alpha = 0.2
-
         # Polyak soft update factor
         self._tau = 0.005
 
@@ -68,11 +65,11 @@ class DeepCritic():
 
     def parameters(self) -> Iterator[Parameter]:
         """Return the neural network's parameters."""
-        return self._actor.parameters()
+        return self._critic.parameters()
 
     def named_parameters(self) -> Iterator[tuple[str, Parameter]]:
         """Return the neural network's named parameters."""
-        return self._actor.named_parameters()
+        return self._critic.named_parameters()
 
     def forward(
             self,
@@ -87,7 +84,7 @@ class DeepCritic():
         """Set the neural network to evaluation mode."""
         self._critic.eval()
 
-    def train(self, mode: bool = False) -> None:
+    def train(self, mode: bool = True) -> None:
         """Set the neural network to training mode."""
         self._critic.train(mode)
 

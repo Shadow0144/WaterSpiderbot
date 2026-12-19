@@ -14,7 +14,7 @@ class CanonicalPoseRewardFunction():
 
     def __init__(
             self,
-            logger: RcutilsLogger
+            logger: RcutilsLogger | None
             ) -> None:
         """Initialize the reward calculator."""
         self._logger = logger
