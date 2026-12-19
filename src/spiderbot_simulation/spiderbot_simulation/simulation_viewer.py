@@ -211,7 +211,7 @@ class SimulationViewer():
             current_scene.get_model(),
             int(mujoco.mjtMouse.mjMOUSE_ZOOM),
             0,
-            -0.05 * y_offset,
+            0.05 * y_offset,
             current_scene.get_camera()
         )
 

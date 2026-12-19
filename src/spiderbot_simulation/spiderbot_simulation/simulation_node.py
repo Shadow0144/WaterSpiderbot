@@ -40,6 +40,8 @@ class SimulationNode(Node):
         self._publish_interval = 1.0 / target_publish_rate_ps
         self._last_publish_timestamp = self._last_timestamp
 
+        self._simulation_timestamp_remainder = 0.0
+
         self._training_mode_enabled = False
         self._num_targets_per_episode = 0
         self._num_episodes_per_candidate = 0
@@ -98,6 +100,8 @@ class SimulationNode(Node):
         spec.compiler.texturedir = self._spiderbot_description.texture_dir
         model = spec.compile()
         self._simulation_timestep = model.opt.timestep
+        if self._simulation_timestep <= 0.0:
+            raise ValueError('Model timestep must be greater than zero')
 
         self._create_spiderbot_topics()
 
@@ -325,12 +329,20 @@ class SimulationNode(Node):
             return
 
         current_timestamp = time.time()
-        time_elapsed = current_timestamp - self._last_timestamp
+        time_elapsed = (
+            current_timestamp -
+            self._last_timestamp +
+            self._simulation_timestamp_remainder
+        )
+        time_elapsed = min(time_elapsed, self._publish_interval)
         publish_time_elapsed = current_timestamp - self._last_publish_timestamp
         self._last_timestamp = current_timestamp
 
         # Step the physics
         num_simulation_steps = int(time_elapsed / self._simulation_timestep)
+        self._simulation_timestamp_remainder = (
+            time_elapsed % self._simulation_timestep
+        )
         for _ in range(num_simulation_steps):
             for spiderbot in self._simulated_spiderbots.values():
                 spiderbot.step()
